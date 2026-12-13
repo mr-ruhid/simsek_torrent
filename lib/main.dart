@@ -1,7 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:easy_localization/easy_localization.dart';
 
-void main() {
-  runApp(const MyApp());
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await EasyLocalization.ensureInitialized();
+
+  runApp(
+    EasyLocalization(
+      supportedLocales: const [Locale('az')],
+      path: 'assets/translations',
+      fallbackLocale: const Locale('az'),
+      child: const MyApp(),
+    ),
+  );
 }
 
 class MyApp extends StatelessWidget {
@@ -12,6 +23,9 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       title: 'Simsek Torrent',
       debugShowCheckedModeBanner: false,
+      localizationsDelegates: context.localizationDelegates,
+      supportedLocales: context.supportedLocales,
+      locale: context.locale,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
         useMaterial3: true,
@@ -28,12 +42,12 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Simsek Torrent'),
+        title: Text('app_name'.tr()),
       ),
-      body: const Center(
+      body: Center(
         child: Text(
-          'Xoş gəldiniz!',
-          style: TextStyle(fontSize: 24),
+          'welcome'.tr(),
+          style: const TextStyle(fontSize: 24),
         ),
       ),
     );
