@@ -3,6 +3,7 @@ import 'package:easy_localization/easy_localization.dart';
 
 import '../models/torrent_model.dart';
 import '../theme/app_theme.dart';
+import '../widgets/download_details_dialog.dart';
 
 class TorrentCard extends StatefulWidget {
   final TorrentModel torrent;
@@ -58,7 +59,9 @@ class _TorrentCardState extends State<TorrentCard> {
                   border: Border.all(color: AppColors.hairlineBorder),
                 ),
                 child: Icon(
-                  Icons.insert_drive_file_outlined,
+                  widget.torrent.type == DownloadType.http
+                      ? Icons.http_outlined
+                      : Icons.insert_drive_file_outlined,
                   color: AppColors.textSecondary,
                   size: 20,
                 ),
@@ -128,6 +131,15 @@ class _TorrentCardState extends State<TorrentCard> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    IconButton(
+                      icon: const Icon(Icons.info_outline),
+                      color: AppColors.textSecondary,
+                      onPressed: () => showDialog(
+                        context: context,
+                        builder: (_) => DownloadDetailsDialog(download: widget.torrent),
+                      ),
+                      tooltip: 'Detallar',
+                    ),
                     IconButton(
                       icon: const Icon(Icons.folder_open_outlined),
                       color: AppColors.textSecondary,
