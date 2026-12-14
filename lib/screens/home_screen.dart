@@ -12,6 +12,7 @@ import '../models/torrent_model.dart';
 import '../widgets/torrent_card.dart';
 import '../widgets/custom_title_bar.dart';
 import '../screens/settings_screen.dart';
+import '../screens/browser_screen.dart';
 import '../theme/app_theme.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -21,28 +22,26 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin {
+class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
   bool _isDragging = false;
   final TorrentService _torrentService = TorrentService();
   final HttpDownloadService _httpService = HttpDownloadService();
-  late TabController _tabController;
 
   final List<_NavDestination> _destinations = const [
     _NavDestination(Icons.download_outlined, 'downloads'),
+    _NavDestination(Icons.public_outlined, 'browser'),
     _NavDestination(Icons.settings_outlined, 'settings'),
   ];
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
     _torrentService.init();
   }
 
   @override
   void dispose() {
-    _tabController.dispose();
     _torrentService.dispose();
     _httpService.dispose();
     super.dispose();
@@ -87,20 +86,24 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 children: [
                   _selectedIndex == 0
                       ? _buildDownloadsView()
+                      : _selectedIndex == 1
+                      ? const BrowserScreen()
                       : const SettingsScreen(),
-                  if (_isDragging) _buildDragOverlay(),
+                  if (_isDragging && _selectedIndex == 0) _buildDragOverlay(),
                 ],
               ),
             ),
           ],
         ),
       ),
-      floatingActionButton: _selectedIndex == 0 ? FloatingActionButton(
+      floatingActionButton: _selectedIndex == 0
+          ? FloatingActionButton(
         onPressed: () => _openAddDialog(context),
         backgroundColor: AppColors.accentGold,
         foregroundColor: Colors.black,
         child: const Icon(Icons.add),
-      ) : null,
+      )
+          : null,
     );
   }
 
@@ -131,6 +134,17 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         ),
       ],
     );
+  }
+
+  // TabController əlavə edirik
+  late final TabController _tabController = TabController(length: 2, vsync: this);
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    _torrentService.dispose();
+    _httpService.dispose();
+    super.dispose();
   }
 
   Widget _buildTorrentList() {
@@ -181,9 +195,9 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             final download = snapshot.data![index];
             return TorrentCard(
               torrent: download,
-              onPause: () {}, // HTTP üçün pauza hələlik deaktiv
+              onPause: () {},
               onResume: () {},
-              onDelete: () {}, // HTTP üçün silmə hələlik deaktiv
+              onDelete: () {},
               onOpenFolder: () => _openTorrentFolder(),
             );
           },
