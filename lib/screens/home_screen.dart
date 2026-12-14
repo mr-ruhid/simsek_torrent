@@ -22,11 +22,12 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin {
   int _selectedIndex = 0;
   bool _isDragging = false;
   final TorrentService _torrentService = TorrentService();
   final HttpDownloadService _httpService = HttpDownloadService();
+  late TabController _tabController;
 
   final List<_NavDestination> _destinations = const [
     _NavDestination(Icons.download_outlined, 'downloads'),
@@ -37,11 +38,13 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _tabController = TabController(length: 2, vsync: this);
     _torrentService.init();
   }
 
   @override
   void dispose() {
+    _tabController.dispose();
     _torrentService.dispose();
     _httpService.dispose();
     super.dispose();
@@ -136,17 +139,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // TabController əlavə edirik
-  late final TabController _tabController = TabController(length: 2, vsync: this);
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    _torrentService.dispose();
-    _httpService.dispose();
-    super.dispose();
-  }
-
   Widget _buildTorrentList() {
     return StreamBuilder<List<TorrentModel>>(
       stream: _torrentService.torrentsStream,
@@ -195,9 +187,9 @@ class _HomeScreenState extends State<HomeScreen> {
             final download = snapshot.data![index];
             return TorrentCard(
               torrent: download,
-              onPause: () {},
-              onResume: () {},
-              onDelete: () {},
+              onPause: () => _httpService.pauseDownload(download.id),
+              onResume: () => _httpService.resumeDownload(download.id),
+              onDelete: () => _httpService.stopDownload(download.id),
               onOpenFolder: () => _openTorrentFolder(),
             );
           },
