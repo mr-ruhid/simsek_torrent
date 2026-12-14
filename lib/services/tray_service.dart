@@ -26,36 +26,43 @@ class TrayService {
     await menu.buildFrom([
       MenuItemLabel(
         label: 'Show / Hide',
-        onClicked: (menuItem) async {
-          final isVisible = await windowManager.isVisible();
-          if (isVisible) {
-            await windowManager.hide();
-          } else {
-            await windowManager.show();
-            await windowManager.focus();
-          }
+        onClicked: (menuItem) {
+          _toggleWindowVisibility();
         },
       ),
       MenuSeparator(),
       MenuItemLabel(
         label: 'Exit',
-        onClicked: (menuItem) async {
-          await _systemTray.destroy();
-          windowManager.setPreventClose(false);
-          windowManager.destroy();
-          exit(0);
+        onClicked: (menuItem) {
+          _exitApp();
         },
       ),
     ]);
 
     await _systemTray.setContextMenu(menu);
 
-    // Tray icon-a kliklədikdə pəncərəni göstər
-    await _systemTray.registerSystemTrayEventHandler((eventName) {
+    _systemTray.registerSystemTrayEventHandler((eventName) {
       if (eventName == kSystemTrayEventClick) {
         windowManager.show();
         windowManager.focus();
       }
     });
+  }
+
+  void _toggleWindowVisibility() async {
+    final isVisible = await windowManager.isVisible();
+    if (isVisible) {
+      windowManager.hide();
+    } else {
+      windowManager.show();
+      windowManager.focus();
+    }
+  }
+
+  void _exitApp() {
+    _systemTray.destroy();
+    windowManager.setPreventClose(false);
+    windowManager.destroy();
+    exit(0);
   }
 }
