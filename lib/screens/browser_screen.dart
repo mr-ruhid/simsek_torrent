@@ -68,6 +68,38 @@ class _BrowserScreenState extends State<BrowserScreen> {
         debugPrint('setPopupWindowPolicy dəstəklənmir: $e');
       }
 
+      // JavaScript inject edirik ki, bütün link kliklərini intercept etsin
+      await _webviewController.addScriptToExecuteOnDocumentCreated('''
+        document.addEventListener('click', function(e) {
+          const link = e.target.closest('a');
+          if (link && link.href) {
+            const href = link.href.toLowerCase();
+            const extensions = [${_downloadableExtensions.map((e) => "'$e'").join(',')}];
+            for (const ext of extensions) {
+              if (href.endsWith(ext) || href.includes(ext + '?') || href.includes(ext + '&')) {
+                window.chrome.webview.postMessage(JSON.stringify({
+                  type: 'download',
+                  url: link.href,
+                  text: (link.innerText || link.title || link.href.split('/').pop()).trim()
+                }));
+                e.preventDefault();
+                e.stopPropagation();
+                return false;
+              }
+            }
+          }
+        }, true);
+      ''');
+
+      // WebMessage dinləyicisi
+      _webviewController.webMessage.listen((message) {
+        if (message is Map && message['type'] == 'download') {
+          final url = message['url'] as String;
+          final text = message['text'] as String? ?? url.split('/').last;
+          _handleDownload(url, 0, text);
+        }
+      });
+
       await _webviewController.loadUrl(_getHomepageUrl());
 
       _webviewController.url.listen((url) {
@@ -76,7 +108,6 @@ class _BrowserScreenState extends State<BrowserScreen> {
             _currentUrl = url;
             _urlController.text = url;
           });
-          _checkForDownloadableFile(url);
         }
       });
 
@@ -92,14 +123,20 @@ class _BrowserScreenState extends State<BrowserScreen> {
     }
   }
 
-  void _checkForDownloadableFile(String url) {
-    final lowerUrl = url.toLowerCase();
-    for (final ext in _downloadableExtensions) {
-      if (lowerUrl.endsWith(ext) || lowerUrl.contains('$ext?')) {
-        _handleDownload(url, 0);
-        break;
-      }
-    }
+  void _handleDownload(String url, int totalBytes, String? fileName) {
+    if (!mounted) return;
+
+    final name = fileName ?? url.split('/').last.split('?').first;
+    if (name.isEmpty) return;
+
+    showDialog(
+      context: context,
+      builder: (_) => DownloadDialog(
+        url: url,
+        fileName: name,
+        totalBytes: totalBytes,
+      ),
+    );
   }
 
   Future<void> _scanPageForFiles() async {
@@ -194,7 +231,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
                 ),
                 onTap: () {
                   Navigator.pop(ctx);
-                  _handleDownload(url, 0);
+                  _handleDownload(url, 0, text);
                 },
               );
             },
@@ -220,22 +257,6 @@ class _BrowserScreenState extends State<BrowserScreen> {
     if (lower.contains('.doc') || lower.contains('.xls')) return Icons.description;
     if (lower.contains('.apk')) return Icons.android;
     return Icons.insert_drive_file;
-  }
-
-  void _handleDownload(String url, int totalBytes) {
-    if (!mounted) return;
-
-    final fileName = url.split('/').last.split('?').first;
-    if (fileName.isEmpty) return;
-
-    showDialog(
-      context: context,
-      builder: (_) => DownloadDialog(
-        url: url,
-        fileName: fileName,
-        totalBytes: totalBytes,
-      ),
-    );
   }
 
   @override
@@ -364,7 +385,6 @@ class _BrowserScreenState extends State<BrowserScreen> {
             color: AppColors.accentGold,
             backgroundColor: AppColors.bgSurface,
           ),
-        // Xətanın olduğu yer: 'const' açar sözü silindi
         Expanded(
           child: Webview(_webviewController),
         ),
