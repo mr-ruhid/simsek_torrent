@@ -18,7 +18,9 @@ class _BrowserScreenState extends State<BrowserScreen> {
   final _web = WebviewController();
   final _urlController = TextEditingController();
   final List<StreamSubscription> _subs = [];
+  final _startController = TextEditingController();
   bool _isLoading = false;
+  bool _showStart = true;
 
   static const _extensions = [
     '.mp4', '.mkv', '.avi', '.mov', '.wmv', '.mp3', '.wav', '.flac', '.aac',
@@ -28,17 +30,14 @@ class _BrowserScreenState extends State<BrowserScreen> {
   ];
 
   static const _engines = {
-    'google': ('https://www.google.com', 'https://www.google.com/search?q='),
-    'bing': ('https://www.bing.com', 'https://www.bing.com/search?q='),
-    'duckduckgo': ('https://duckduckgo.com', 'https://duckduckgo.com/?q='),
-    'yandex': ('https://yandex.com', 'https://yandex.com/search/?text='),
-    'baidu': ('https://www.baidu.com', 'https://www.baidu.com/s?wd='),
+    'google': 'https://www.google.com/search?q=',
+    'bing': 'https://www.bing.com/search?q=',
+    'duckduckgo': 'https://duckduckgo.com/?q=',
+    'yandex': 'https://yandex.com/search/?text=',
+    'baidu': 'https://www.baidu.com/s?wd=',
   };
 
-  String _setting(String key) =>
-      Hive.box('settings_box').get(key, defaultValue: 'google') as String;
-
-  String get _homeUrl => (_engines[_setting('homepage')] ?? _engines['google']!).$1;
+  static const _homeUrl = 'about:blank';
 
   @override
   void initState() {
@@ -58,18 +57,15 @@ class _BrowserScreenState extends State<BrowserScreen> {
 
       _subs.addAll([
         _web.url.listen((url) {
-          if (mounted) _urlController.text = url;
+          if (!mounted) return;
+          setState(() => _showStart = url == _homeUrl);
+          _urlController.text = _showStart ? '' : url;
+          if (!_showStart) _startController.clear();
         }),
         _web.loadingState.listen((state) {
           if (mounted) setState(() => _isLoading = state == LoadingState.loading);
         }),
-        // Kliklərə qarışmırıq: WebView2 faylı özü tanıyır və cookie ilə endirir
-        _web.onDownloadEvent.listen((event) {
-          HttpDownloadService().trackBrowserDownload(event);
-          if (event.kind == WebviewDownloadEventKind.downloadStarted) {
-            _message('Yükləmə başladı: ${event.resultFilePath.split('\\').last}');
-          }
-        }),
+        _web.onDownloadEvent.listen(_onDownload),
       ]);
 
       await _web.loadUrl(_homeUrl);
@@ -78,6 +74,30 @@ class _BrowserScreenState extends State<BrowserScreen> {
       debugPrint('WebView xətası: $e');
       _message('Brauzer açılmadı: $e');
     }
+  }
+
+  void _onDownload(WebviewDownloadEvent event) {
+    final started = event.kind == WebviewDownloadEventKind.downloadStarted;
+    final name = event.resultFilePath.split('\\').last;
+
+    // http(s): plugin WebView2 yükləməsini ləğv edir, biz istifadəçidən soruşuruq
+    if (event.url.startsWith('http')) {
+      if (started && mounted) {
+        showDialog(
+          context: context,
+          builder: (_) => DownloadDialog(
+            url: event.url,
+            fileName: name,
+            totalBytes: event.totalBytesToReceive > 0 ? event.totalBytesToReceive : 0,
+          ),
+        );
+      }
+      return;
+    }
+
+    // blob:/data: ünvanlarını yalnız brauzer özü endirə bilir
+    HttpDownloadService().trackBrowserDownload(event);
+    if (started) _message('Yükləmə başladı: $name');
   }
 
   void _message(String text) {
@@ -96,8 +116,10 @@ class _BrowserScreenState extends State<BrowserScreen> {
     } else if (!input.contains(' ') && input.contains('.')) {
       url = 'https://$input';
     } else {
-      final engine = _engines[_setting('search_engine')] ?? _engines['google']!;
-      url = '${engine.$2}${Uri.encodeQueryComponent(input)}';
+      final key = Hive.box('settings_box')
+          .get('search_engine', defaultValue: 'google') as String;
+      final engine = _engines[key] ?? _engines['google']!;
+      url = '$engine${Uri.encodeQueryComponent(input)}';
     }
     _web.loadUrl(url);
   }
@@ -178,6 +200,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
     }
     _web.dispose();
     _urlController.dispose();
+    _startController.dispose();
     super.dispose();
   }
 
@@ -190,6 +213,42 @@ class _BrowserScreenState extends State<BrowserScreen> {
       onPressed: onPressed,
       constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
       padding: EdgeInsets.zero,
+    );
+  }
+
+  Widget _startPage(OutlineInputBorder Function(Color) border) {
+    return ColoredBox(
+      color: AppColors.bgSurface,
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Image.asset('assets/logo/search_logo.png', width: 220),
+                const SizedBox(height: 32),
+                TextField(
+                  controller: _startController,
+                  autofocus: true,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: _submit,
+                  decoration: InputDecoration(
+                    hintText: 'Axtarın və ya URL daxil edin...',
+                    hintStyle: TextStyle(color: AppColors.textSecondary),
+                    prefixIcon: const Icon(Icons.search, color: AppColors.accentGold),
+                    filled: true,
+                    fillColor: AppColors.bgCard,
+                    enabledBorder: border(AppColors.hairlineBorder),
+                    focusedBorder: border(AppColors.accentGold),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -232,7 +291,14 @@ class _BrowserScreenState extends State<BrowserScreen> {
         ),
         if (_isLoading)
           const LinearProgressIndicator(minHeight: 2, color: AppColors.accentGold),
-        Expanded(child: Webview(_web)),
+        Expanded(
+          child: Stack(
+            children: [
+              Positioned.fill(child: Webview(_web)),
+              if (_showStart) Positioned.fill(child: _startPage(border)),
+            ],
+          ),
+        ),
       ],
     );
   }
