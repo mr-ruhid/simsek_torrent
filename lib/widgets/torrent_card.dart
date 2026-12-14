@@ -9,6 +9,7 @@ class TorrentCard extends StatefulWidget {
   final VoidCallback onPause;
   final VoidCallback onResume;
   final VoidCallback onDelete;
+  final VoidCallback onOpenFolder;
 
   const TorrentCard({
     super.key,
@@ -16,6 +17,7 @@ class TorrentCard extends StatefulWidget {
     required this.onPause,
     required this.onResume,
     required this.onDelete,
+    required this.onOpenFolder,
   });
 
   @override
@@ -115,6 +117,12 @@ class _TorrentCardState extends State<TorrentCard> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    IconButton(
+                      icon: const Icon(Icons.folder_open_outlined),
+                      color: AppColors.textSecondary,
+                      onPressed: widget.onOpenFolder,
+                      tooltip: 'Qovluğu aç',
+                    ),
                     IconButton(
                       icon: Icon(widget.torrent.status == TorrentStatus.paused ? Icons.play_arrow : Icons.pause),
                       color: AppColors.textSecondary,
