@@ -13,12 +13,10 @@ class BrowserScreen extends StatefulWidget {
 class _BrowserScreenState extends State<BrowserScreen> {
   final _webviewController = WebviewController();
   final _urlController = TextEditingController();
-  bool _isLoading = false;
   String _currentUrl = '';
 
   String _searchEngine = 'google';
   String _homepage = 'google';
-  bool _blockPopups = true;
 
   @override
   void initState() {
@@ -31,7 +29,6 @@ class _BrowserScreenState extends State<BrowserScreen> {
     final box = Hive.box('settings_box');
     _searchEngine = box.get('search_engine', defaultValue: 'google') as String;
     _homepage = box.get('homepage', defaultValue: 'google') as String;
-    _blockPopups = box.get('block_popups', defaultValue: true) as bool;
   }
 
   String _getHomepageUrl() {
@@ -49,32 +46,13 @@ class _BrowserScreenState extends State<BrowserScreen> {
       await _webviewController.initialize();
       await _webviewController.setBackgroundColor(Colors.transparent);
 
-      // Pop-up bloklama məntiqi
-      if (_blockPopups) {
-        _webviewController.newWindowRequested.listen((event) {
-          // Yeni pəncərə açılma sorğusunu ləğv et
-          event.deferral.complete();
-        });
-      }
-
-      // Ana səhifəni yüklə
       await _webviewController.loadUrl(_getHomepageUrl());
 
-      // URL dəyişikliklərini izlə
       _webviewController.url.listen((url) {
         if (mounted) {
           setState(() {
             _currentUrl = url;
             _urlController.text = url;
-          });
-        }
-      });
-
-      // Yükləmə statusunu izlə
-      _webviewController.loadingState.listen((state) {
-        if (mounted) {
-          setState(() {
-            _isLoading = state == WebviewLoadingState.loading;
           });
         }
       });
@@ -94,7 +72,6 @@ class _BrowserScreenState extends State<BrowserScreen> {
     input = input.trim();
     if (input.isEmpty) return;
 
-    // Sadə URL yoxlaması
     bool isUrl = input.startsWith('http://') ||
         input.startsWith('https://') ||
         (input.contains('.') && !input.contains(' '));
@@ -117,7 +94,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
         case 'baidu':
           finalUrl = 'https://www.baidu.com/s?wd=$query';
           break;
-        default: // google
+        default:
           finalUrl = 'https://www.google.com/search?q=$query';
       }
     }
@@ -129,7 +106,6 @@ class _BrowserScreenState extends State<BrowserScreen> {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        // URL Bar və Navigasiya
         Container(
           padding: const EdgeInsets.all(12),
           color: AppColors.bgSurface,
@@ -180,23 +156,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
             ],
           ),
         ),
-
-        // WebView Sahəsi
         Expanded(
-          child: Stack(
-            children: [
-              Webview(_webviewController),
-              if (_isLoading)
-                Positioned.fill(
-                  child: Container(
-                    color: AppColors.bgCanvas.withValues(alpha: 0.5),
-                    child: Center(
-                      child: CircularProgressIndicator(color: AppColors.accentGold),
-                    ),
-                  ),
-                ),
-            ],
-          ),
+          child: Webview(_webviewController),
         ),
       ],
     );
