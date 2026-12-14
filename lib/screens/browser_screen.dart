@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:webview_windows/webview_windows.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -21,7 +22,6 @@ class _BrowserScreenState extends State<BrowserScreen> {
   String _homepage = 'google';
   bool _blockPopups = true;
 
-  // Fayl yükləmələri üçün uzantılar
   final List<String> _downloadableExtensions = [
     '.mp4', '.mkv', '.avi', '.mov', '.wmv',
     '.mp3', '.wav', '.flac', '.aac',
@@ -60,7 +60,6 @@ class _BrowserScreenState extends State<BrowserScreen> {
       await _webviewController.initialize();
       await _webviewController.setBackgroundColor(Colors.white);
 
-      // Pop-up-ları eyni pəncərədə aç (əgər dəstəklənirsə)
       try {
         if (_blockPopups) {
           await _webviewController.setPopupWindowPolicy(WebviewPopupWindowPolicy.sameWindow);
@@ -77,8 +76,6 @@ class _BrowserScreenState extends State<BrowserScreen> {
             _currentUrl = url;
             _urlController.text = url;
           });
-
-          // Fayl yükləməsi olub-olmadığını yoxla
           _checkForDownloadableFile(url);
         }
       });
@@ -97,8 +94,6 @@ class _BrowserScreenState extends State<BrowserScreen> {
 
   void _checkForDownloadableFile(String url) {
     final lowerUrl = url.toLowerCase();
-
-    // URL fayl uzantısı ilə bitirsə
     for (final ext in _downloadableExtensions) {
       if (lowerUrl.endsWith(ext) || lowerUrl.contains('$ext?')) {
         _handleDownload(url, 0);
@@ -107,14 +102,132 @@ class _BrowserScreenState extends State<BrowserScreen> {
     }
   }
 
+  // JavaScript ilə səhifədəki bütün fayl linklərini tap
+  Future<void> _scanPageForFiles() async {
+    if (_isLoading) return;
+
+    final extList = _downloadableExtensions.map((e) => "'$e'").join(',');
+    final script = '''
+      (function() {
+        const links = document.querySelectorAll('a[href], source[src], video source, audio source');
+        const results = [];
+        const extensions = [$extList];
+        const seen = new Set();
+        
+        links.forEach(el => {
+          const href = el.href || el.src || '';
+          if (!href) return;
+          const lower = href.toLowerCase();
+          for (const ext of extensions) {
+            if (lower.endsWith(ext) || lower.includes(ext + '?') || lower.includes(ext + '&')) {
+              if (!seen.has(href)) {
+                seen.add(href);
+                results.push({
+                  url: href,
+                  text: (el.innerText || el.title || href.split('/').pop()).trim().substring(0, 100)
+                });
+              }
+              break;
+            }
+          }
+        });
+        
+        return JSON.stringify(results);
+      })();
+    ''';
+
+    try {
+      final result = await _webviewController.executeScript(script);
+      if (result != null && result is String) {
+        final List<dynamic> files = json.decode(result);
+        if (files.isEmpty) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Bu səhifədə endiriləcək fayl tapılmadı')),
+            );
+          }
+          return;
+        }
+        _showFileListDialog(files.cast<Map<String, dynamic>>());
+      }
+    } catch (e) {
+      debugPrint('JavaScript xətası: $e');
+    }
+  }
+
+  void _showFileListDialog(List<Map<String, dynamic>> files) {
+    if (!mounted) return;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.folder_search, color: AppColors.accentGold),
+            const SizedBox(width: 10),
+            const Text('Tapılan Fayllar'),
+          ],
+        ),
+        content: SizedBox(
+          width: 560,
+          height: 400,
+          child: ListView.builder(
+            itemCount: files.length,
+            itemBuilder: (context, index) {
+              final file = files[index];
+              final url = file['url'] as String;
+              final text = file['text'] as String? ?? url.split('/').last;
+              return ListTile(
+                leading: Icon(
+                  _getIconForExtension(url),
+                  color: AppColors.accentGold,
+                ),
+                title: Text(
+                  text.length > 50 ? '${text.substring(0, 50)}...' : text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  url.length > 60 ? '${url.substring(0, 60)}...' : url,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11),
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _handleDownload(url, 0);
+                },
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Bağla'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  IconData _getIconForExtension(String url) {
+    final lower = url.toLowerCase();
+    if (lower.contains('.mp4') || lower.contains('.mkv') || lower.contains('.avi')) return Icons.movie;
+    if (lower.contains('.mp3') || lower.contains('.wav') || lower.contains('.flac')) return Icons.music_note;
+    if (lower.contains('.zip') || lower.contains('.rar') || lower.contains('.7z')) return Icons.folder_zip;
+    if (lower.contains('.exe') || lower.contains('.msi')) return Icons.apps;
+    if (lower.contains('.pdf')) return Icons.picture_as_pdf;
+    if (lower.contains('.doc') || lower.contains('.xls')) return Icons.description;
+    if (lower.contains('.apk')) return Icons.android;
+    return Icons.insert_drive_file;
+  }
+
   void _handleDownload(String url, int totalBytes) {
     if (!mounted) return;
 
     final fileName = url.split('/').last.split('?').first;
     if (fileName.isEmpty) return;
-
-    // Brauzeri əvvəlki səhifəyə qaytar
-    _webviewController.goBack();
 
     showDialog(
       context: context,
@@ -190,6 +303,18 @@ class _BrowserScreenState extends State<BrowserScreen> {
                 icon: const Icon(Icons.refresh, size: 20),
                 color: AppColors.textSecondary,
                 onPressed: () => _webviewController.reload(),
+              ),
+              const SizedBox(width: 8),
+              // YENİ: Faylları Tap düyməsi
+              FilledButton.icon(
+                icon: const Icon(Icons.folder_search, size: 18),
+                label: const Text('Faylları Tap'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.accentGold,
+                  foregroundColor: Colors.black,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                ),
+                onPressed: _scanPageForFiles,
               ),
               const SizedBox(width: 12),
               Expanded(
