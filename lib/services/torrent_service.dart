@@ -24,11 +24,37 @@ class TorrentService {
     return box.get('download_path', defaultValue: '$homeDir\\Downloads\\SimsekTorrent') as String;
   }
 
+  int get _maxConnections {
+    return Hive.box('settings_box').get('max_connections', defaultValue: 50) as int;
+  }
+
+  bool get _sequentialDownload {
+    return Hive.box('settings_box').get('sequential_download', defaultValue: false) as bool;
+  }
+
+  int get _uploadLimit {
+    return Hive.box('settings_box').get('upload_limit', defaultValue: 0) as int;
+  }
+
+  int get _downloadLimit {
+    return Hive.box('settings_box').get('download_limit', defaultValue: 0) as int;
+  }
+
   Future<void> init() async {
     _session = lt.createSession();
+    _applyGlobalLimits();
     _pollTimer = Timer.periodic(const Duration(seconds: 1), (_) => _updateTorrents());
     await _loadTorrents();
     _torrentsController.add(List.from(_torrents));
+  }
+
+  void _applyGlobalLimits() {
+    if (_session == null) return;
+    // Qlobal sürət limitləri (KB/s -> bytes/s)
+    final upLimit = _uploadLimit > 0 ? _uploadLimit * 1024 : -1;
+    final downLimit = _downloadLimit > 0 ? _downloadLimit * 1024 : -1;
+    _session!.setUploadLimit(upLimit);
+    _session!.setDownloadLimit(downLimit);
   }
 
   Future<void> addTorrentFile(String filePath) async {
@@ -43,6 +69,8 @@ class TorrentService {
 
     final id = handle.id.toString();
     _handles[id] = handle;
+
+    _applyTorrentSettings(handle);
 
     final fileName = filePath.split(Platform.pathSeparator).last;
 
@@ -76,6 +104,8 @@ class TorrentService {
     final id = handle.id.toString();
     _handles[id] = handle;
 
+    _applyTorrentSettings(handle);
+
     final torrent = TorrentModel(
       id: id,
       name: 'Yüklənir...',
@@ -91,6 +121,13 @@ class TorrentService {
     _torrents.add(torrent);
     await _saveTorrents();
     _updateTorrents();
+  }
+
+  void _applyTorrentSettings(lt.TorrentHandle handle) {
+    handle.setMaxConnections(_maxConnections);
+    if (_sequentialDownload) {
+      handle.setSequentialDownload(true);
+    }
   }
 
   void _updateTorrents() {
@@ -149,17 +186,7 @@ class TorrentService {
 
   Future<void> _saveTorrents() async {
     final box = Hive.box('torrents_box');
-    final List<Map<String, dynamic>> data = _torrents.map((t) => {
-      'id': t.id,
-      'name': t.name,
-      'magnetLink': t.magnetLink,
-      'status': t.status.index,
-      'progress': t.progress,
-      'downloadSpeed': t.downloadSpeed,
-      'totalSize': t.totalSize,
-      'downloadedSize': t.downloadedSize,
-      'addedAt': t.addedAt.toIso8601String(),
-    }).toList();
+    final List<Map<String, dynamic>> data = _torrents.map((t) => t.toJson()).toList();
     await box.put('active_torrents', data);
   }
 
