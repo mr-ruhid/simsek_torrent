@@ -102,7 +102,6 @@ class _BrowserScreenState extends State<BrowserScreen> {
     }
   }
 
-  // JavaScript ilə səhifədəki bütün fayl linklərini tap
   Future<void> _scanPageForFiles() async {
     if (_isLoading) return;
 
@@ -163,7 +162,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
       builder: (ctx) => AlertDialog(
         title: Row(
           children: [
-            Icon(Icons.folder_search, color: AppColors.accentGold),
+            const Icon(Icons.find_in_page, color: AppColors.accentGold),
             const SizedBox(width: 10),
             const Text('Tapılan Fayllar'),
           ],
@@ -305,9 +304,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
                 onPressed: () => _webviewController.reload(),
               ),
               const SizedBox(width: 8),
-              // YENİ: Faylları Tap düyməsi
               FilledButton.icon(
-                icon: const Icon(Icons.folder_search, size: 18),
+                icon: const Icon(Icons.find_in_page, size: 18),
                 label: const Text('Faylları Tap'),
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.accentGold,
