@@ -29,7 +29,7 @@ class TorrentService {
     final savePath = '${Platform.environment['USERPROFILE']}\\Downloads\\SimsekTorrent';
     Directory(savePath).createSync(recursive: true);
 
-    final handle = _session!.addTorrent(
+    final handle = _session!.addTorrentFile(
       torrentPath: filePath,
       savePath: savePath,
     );
@@ -104,7 +104,7 @@ class TorrentService {
           totalSize: status.totalWanted,
           downloadedSize: status.totalDone,
           status: newStatus,
-          name: handle.name ?? _torrents[i].name,
+          name: status.name ?? _torrents[i].name,
         );
       }
     }
