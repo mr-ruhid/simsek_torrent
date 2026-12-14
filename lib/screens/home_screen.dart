@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:window_manager/window_manager.dart';
 
 import '../services/torrent_service.dart';
 import '../models/torrent_model.dart';
 import '../widgets/torrent_card.dart';
+import '../widgets/custom_title_bar.dart';
 import '../theme/app_theme.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -41,28 +43,12 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.bolt, color: Theme.of(context).colorScheme.primary),
-            const SizedBox(width: 10),
-            Text('app_name'.tr()),
-          ],
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(40),
+        child: GestureDetector(
+          onPanStart: (_) => windowManager.startDragging(),
+          child: const CustomTitleBar(),
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add_link),
-            tooltip: 'add_torrent'.tr(),
-            onPressed: () => _openMagnetDialog(context),
-          ),
-          IconButton(
-            icon: const Icon(Icons.folder_open),
-            tooltip: 'torrent_file'.tr(),
-            onPressed: _pickTorrentFile,
-          ),
-          const SizedBox(width: 8),
-        ],
       ),
       body: DropTarget(
         onDragEntered: (_) => setState(() => _isDragging = true),
@@ -100,6 +86,12 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ],
         ),
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () => _openMagnetDialog(context),
+        backgroundColor: AppColors.accentGold,
+        foregroundColor: Colors.black,
+        child: const Icon(Icons.add),
       ),
     );
   }
