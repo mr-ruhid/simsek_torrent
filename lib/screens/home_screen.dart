@@ -5,7 +5,6 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:rxdart/rxdart.dart';
 
 import '../services/torrent_service.dart';
 import '../services/http_download_service.dart';
@@ -22,11 +21,12 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin {
   int _selectedIndex = 0;
   bool _isDragging = false;
   final TorrentService _torrentService = TorrentService();
   final HttpDownloadService _httpService = HttpDownloadService();
+  late TabController _tabController;
 
   final List<_NavDestination> _destinations = const [
     _NavDestination(Icons.download_outlined, 'downloads'),
@@ -36,27 +36,16 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _tabController = TabController(length: 2, vsync: this);
     _torrentService.init();
   }
 
   @override
   void dispose() {
+    _tabController.dispose();
     _torrentService.dispose();
     _httpService.dispose();
     super.dispose();
-  }
-
-  // Hər iki servisin siyahısını birləşdirir və tarixə görə sıralayır
-  Stream<List<TorrentModel>> get _combinedDownloadsStream {
-    return Rx.combineLatest2(
-      _torrentService.torrentsStream,
-      _httpService.downloadsStream,
-          (List<TorrentModel> torrents, List<TorrentModel> httpDownloads) {
-        final combined = [...torrents, ...httpDownloads];
-        combined.sort((a, b) => b.addedAt.compareTo(a.addedAt));
-        return combined;
-      },
-    );
   }
 
   @override
@@ -116,13 +105,73 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildDownloadsView() {
+    return Column(
+      children: [
+        Container(
+          color: AppColors.bgSurface,
+          child: TabBar(
+            controller: _tabController,
+            labelColor: AppColors.accentGold,
+            unselectedLabelColor: AppColors.textSecondary,
+            indicatorColor: AppColors.accentGold,
+            tabs: const [
+              Tab(text: 'Torrent', icon: Icon(Icons.cloud_download, size: 18)),
+              Tab(text: 'HTTP', icon: Icon(Icons.http, size: 18)),
+            ],
+          ),
+        ),
+        Expanded(
+          child: TabBarView(
+            controller: _tabController,
+            children: [
+              _buildTorrentList(),
+              _buildHttpList(),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTorrentList() {
     return StreamBuilder<List<TorrentModel>>(
-      stream: _combinedDownloadsStream,
+      stream: _torrentService.torrentsStream,
       builder: (context, snapshot) {
         if (!snapshot.hasData || snapshot.data!.isEmpty) {
-          return EmptyDownloadsView(
-            onAdd: () => _openAddDialog(context),
-            onPickFile: _pickTorrentFile,
+          return _buildEmptyState();
+        }
+        return ListView.builder(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          itemCount: snapshot.data!.length,
+          itemBuilder: (context, index) {
+            final torrent = snapshot.data![index];
+            return TorrentCard(
+              torrent: torrent,
+              onPause: () => _torrentService.pauseTorrent(torrent.id),
+              onResume: () => _torrentService.resumeTorrent(torrent.id),
+              onDelete: () => _torrentService.removeTorrent(torrent.id),
+              onOpenFolder: () => _openTorrentFolder(),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildHttpList() {
+    return StreamBuilder<List<TorrentModel>>(
+      stream: _httpService.downloadsStream,
+      builder: (context, snapshot) {
+        if (!snapshot.hasData || snapshot.data!.isEmpty) {
+          return Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.http_outlined, size: 56, color: AppColors.accentGold.withValues(alpha: 0.4)),
+                const SizedBox(height: 20),
+                Text('HTTP yükləməsi yoxdur', style: Theme.of(context).textTheme.titleMedium),
+              ],
+            ),
           );
         }
         return ListView.builder(
@@ -130,26 +179,48 @@ class _HomeScreenState extends State<HomeScreen> {
           itemCount: snapshot.data!.length,
           itemBuilder: (context, index) {
             final download = snapshot.data![index];
-            final isTorrent = download.magnetLink.startsWith('magnet:') || download.magnetLink.isEmpty;
-
             return TorrentCard(
               torrent: download,
-              onPause: () {
-                if (isTorrent) _torrentService.pauseTorrent(download.id);
-              },
-              onResume: () {
-                if (isTorrent) _torrentService.resumeTorrent(download.id);
-              },
-              onDelete: () {
-                if (isTorrent) {
-                  _torrentService.removeTorrent(download.id);
-                }
-              },
+              onPause: () {}, // HTTP üçün pauza hələlik deaktiv
+              onResume: () {},
+              onDelete: () {}, // HTTP üçün silmə hələlik deaktiv
               onOpenFolder: () => _openTorrentFolder(),
             );
           },
         );
       },
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.bolt_outlined, size: 56, color: AppColors.accentGold.withValues(alpha: 0.4)),
+          const SizedBox(height: 20),
+          Text('no_downloads'.tr(), style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Text('add_torrent'.tr(), style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 28),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              FilledButton.icon(
+                icon: const Icon(Icons.add_link, size: 18),
+                label: Text('add_torrent'.tr()),
+                onPressed: () => _openAddDialog(context),
+              ),
+              const SizedBox(width: 12),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.folder_open, size: 18),
+                label: Text('torrent_file'.tr()),
+                onPressed: _pickTorrentFile,
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -211,50 +282,6 @@ class _NavDestination {
   final IconData icon;
   final String label;
   const _NavDestination(this.icon, this.label);
-}
-
-class EmptyDownloadsView extends StatelessWidget {
-  final VoidCallback onAdd;
-  final VoidCallback onPickFile;
-
-  const EmptyDownloadsView({
-    super.key,
-    required this.onAdd,
-    required this.onPickFile,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.bolt_outlined, size: 56, color: AppColors.accentGold.withValues(alpha: 0.4)),
-          const SizedBox(height: 20),
-          Text('no_downloads'.tr(), style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          Text('add_torrent'.tr(), style: Theme.of(context).textTheme.bodySmall),
-          const SizedBox(height: 28),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              FilledButton.icon(
-                icon: const Icon(Icons.add_link, size: 18),
-                label: Text('add_torrent'.tr()),
-                onPressed: onAdd,
-              ),
-              const SizedBox(width: 12),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.folder_open, size: 18),
-                label: Text('torrent_file'.tr()),
-                onPressed: onPickFile,
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class AddDownloadDialog extends StatefulWidget {
