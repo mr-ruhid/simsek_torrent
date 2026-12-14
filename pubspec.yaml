@@ -22,7 +22,10 @@ dependencies:
   file_picker: ^8.0.0+1
   libtorrent_dart: ^1.2.1
   rxdart: ^0.28.0
-  webview_windows: ^0.4.0
+  webview_windows:
+    git:
+      url: https://github.com/jnschulze/flutter-webview-windows.git
+      ref: ed81bbe985c12759a44b9cca8170e19c73b961c0
 
 dev_dependencies:
   flutter_test:
