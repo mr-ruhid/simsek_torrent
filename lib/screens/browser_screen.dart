@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:webview_windows/webview_windows.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import '../theme/app_theme.dart';
 
 class BrowserScreen extends StatefulWidget {
@@ -14,10 +15,12 @@ class _BrowserScreenState extends State<BrowserScreen> {
   final _urlController = TextEditingController();
   bool _isLoading = false;
   String _currentUrl = '';
+  String _searchEngine = 'google';
 
   @override
   void initState() {
     super.initState();
+    _searchEngine = Hive.box('settings_box').get('search_engine', defaultValue: 'google') as String;
     _initWebView();
   }
 
@@ -26,10 +29,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
       await _webviewController.initialize();
       await _webviewController.setBackgroundColor(Colors.transparent);
 
-      // İlkin səhifə
       await _webviewController.loadUrl('https://www.google.com');
 
-      // URL dəyişikliklərini dinlə
       _webviewController.url.listen((url) {
         if (mounted) {
           setState(() {
@@ -39,7 +40,6 @@ class _BrowserScreenState extends State<BrowserScreen> {
         }
       });
 
-      // Yükləmə statusunu dinlə
       _webviewController.loadingState.listen((state) {
         if (mounted) {
           setState(() {
@@ -59,11 +59,45 @@ class _BrowserScreenState extends State<BrowserScreen> {
     super.dispose();
   }
 
+  void _handleUrlSubmission(String input) {
+    input = input.trim();
+    if (input.isEmpty) return;
+
+    // Sadə URL yoxlaması
+    bool isUrl = input.startsWith('http://') ||
+        input.startsWith('https://') ||
+        (input.contains('.') && !input.contains(' '));
+
+    String finalUrl;
+    if (isUrl) {
+      finalUrl = input.startsWith('http') ? input : 'https://$input';
+    } else {
+      final query = Uri.encodeComponent(input);
+      switch (_searchEngine) {
+        case 'bing':
+          finalUrl = 'https://www.bing.com/search?q=$query';
+          break;
+        case 'duckduckgo':
+          finalUrl = 'https://duckduckgo.com/?q=$query';
+          break;
+        case 'yandex':
+          finalUrl = 'https://yandex.com/search/?text=$query';
+          break;
+        case 'baidu':
+          finalUrl = 'https://www.baidu.com/s?wd=$query';
+          break;
+        default: // google
+          finalUrl = 'https://www.google.com/search?q=$query';
+      }
+    }
+
+    _webviewController.loadUrl(finalUrl);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
-        // URL Bar və Navigasiya
         Container(
           padding: const EdgeInsets.all(12),
           color: AppColors.bgSurface,
@@ -89,7 +123,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
                 child: TextField(
                   controller: _urlController,
                   decoration: InputDecoration(
-                    hintText: 'URL daxil edin...',
+                    hintText: 'URL daxil edin və ya axtarın...',
                     hintStyle: TextStyle(color: AppColors.textSecondary),
                     filled: true,
                     fillColor: AppColors.bgCard,
@@ -108,21 +142,12 @@ class _BrowserScreenState extends State<BrowserScreen> {
                     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     isDense: true,
                   ),
-                  onSubmitted: (url) {
-                    if (url.isNotEmpty) {
-                      if (!url.startsWith('http://') && !url.startsWith('https://')) {
-                        url = 'https://$url';
-                      }
-                      _webviewController.loadUrl(url);
-                    }
-                  },
+                  onSubmitted: _handleUrlSubmission,
                 ),
               ),
             ],
           ),
         ),
-
-        // WebView
         Expanded(
           child: Stack(
             children: [
@@ -132,9 +157,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
                   child: Container(
                     color: AppColors.bgCanvas.withValues(alpha: 0.5),
                     child: Center(
-                      child: CircularProgressIndicator(
-                        color: AppColors.accentGold,
-                      ),
+                      child: CircularProgressIndicator(color: AppColors.accentGold),
                     ),
                   ),
                 ),
