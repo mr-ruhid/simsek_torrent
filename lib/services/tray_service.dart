@@ -27,12 +27,12 @@ class TrayService {
       MenuItemLabel(
         label: 'Show / Hide',
         onClicked: (menuItem) async {
-          final isVisible = await _appWindow.isVisible();
+          final isVisible = await windowManager.isVisible();
           if (isVisible) {
-            await _appWindow.hide();
+            await windowManager.hide();
           } else {
-            await _appWindow.show();
-            await _appWindow.focus();
+            await windowManager.show();
+            await windowManager.focus();
           }
         },
       ),
@@ -41,8 +41,8 @@ class TrayService {
         label: 'Exit',
         onClicked: (menuItem) async {
           await _systemTray.destroy();
-          await windowManager.setPreventClose(false);
-          await _appWindow.close();
+          windowManager.setPreventClose(false);
+          windowManager.destroy();
           exit(0);
         },
       ),
@@ -53,8 +53,8 @@ class TrayService {
     // Tray icon-a kliklədikdə pəncərəni göstər
     await _systemTray.registerSystemTrayEventHandler((eventName) {
       if (eventName == kSystemTrayEventClick) {
-        _appWindow.show();
-        _appWindow.focus();
+        windowManager.show();
+        windowManager.focus();
       }
     });
   }
