@@ -146,6 +146,18 @@ class _BrowserScreenState extends State<BrowserScreen> {
     }
   }
 
+  Future<void> _goHome() async {
+    setState(() => _showStart = true);
+    _urlController.clear();
+    _startController.clear();
+    if (!_web.value.isInitialized) return;
+    try {
+      await _web.loadUrl(_homeUrl); // açıq səhifədəki video/səs dayansın
+    } catch (e) {
+      debugPrint('Ana səhifə xətası: $e');
+    }
+  }
+
   Future<void> _scanPageForFiles() async {
     if (!_web.value.isInitialized || _isLoading) return;
 
@@ -289,7 +301,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
               _button(Icons.arrow_back, 'Geri', () => _web.goBack()),
               _button(Icons.arrow_forward, 'İrəli', () => _web.goForward()),
               _button(Icons.refresh, 'Yenilə', () => _web.reload()),
-              _button(Icons.home, 'Ana Səhifə', () => _web.loadUrl(_homeUrl)),
+              _button(Icons.home, 'Ana Səhifə', _goHome),
               _button(Icons.find_in_page, 'Faylları Tap', _scanPageForFiles,
                   AppColors.accentGold),
               const SizedBox(width: 8),
