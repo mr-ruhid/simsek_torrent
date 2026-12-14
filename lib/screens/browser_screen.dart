@@ -21,6 +21,16 @@ class _BrowserScreenState extends State<BrowserScreen> {
   String _homepage = 'google';
   bool _blockPopups = true;
 
+  // Fayl yükləmələri üçün uzantılar
+  final List<String> _downloadableExtensions = [
+    '.mp4', '.mkv', '.avi', '.mov', '.wmv',
+    '.mp3', '.wav', '.flac', '.aac',
+    '.zip', '.rar', '.7z', '.tar', '.gz',
+    '.exe', '.msi', '.dmg',
+    '.pdf', '.doc', '.docx', '.xls', '.ppt',
+    '.iso', '.img', '.apk',
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -50,9 +60,13 @@ class _BrowserScreenState extends State<BrowserScreen> {
       await _webviewController.initialize();
       await _webviewController.setBackgroundColor(Colors.white);
 
-      // Pop-up-ları eyni pəncərədə aç (proqram içində qalsın)
-      if (_blockPopups) {
-        await _webviewController.setPopupWindowPolicy(WebviewPopupWindowPolicy.sameWindow);
+      // Pop-up-ları eyni pəncərədə aç (əgər dəstəklənirsə)
+      try {
+        if (_blockPopups) {
+          await _webviewController.setPopupWindowPolicy(WebviewPopupWindowPolicy.sameWindow);
+        }
+      } catch (e) {
+        debugPrint('setPopupWindowPolicy dəstəklənmir: $e');
       }
 
       await _webviewController.loadUrl(_getHomepageUrl());
@@ -63,6 +77,9 @@ class _BrowserScreenState extends State<BrowserScreen> {
             _currentUrl = url;
             _urlController.text = url;
           });
+
+          // Fayl yükləməsi olub-olmadığını yoxla
+          _checkForDownloadableFile(url);
         }
       });
 
@@ -73,15 +90,20 @@ class _BrowserScreenState extends State<BrowserScreen> {
           });
         }
       });
-
-      // Download hadisələrini dinlə — IDM üslubu
-      _webviewController.onDownloadEvent.listen((event) {
-        if (event.kind == WebviewDownloadEventKind.downloadStarted) {
-          _handleDownload(event.url, event.totalBytesToReceive);
-        }
-      });
     } catch (e) {
       debugPrint('WebView xətası: $e');
+    }
+  }
+
+  void _checkForDownloadableFile(String url) {
+    final lowerUrl = url.toLowerCase();
+
+    // URL fayl uzantısı ilə bitirsə
+    for (final ext in _downloadableExtensions) {
+      if (lowerUrl.endsWith(ext) || lowerUrl.contains('$ext?')) {
+        _handleDownload(url, 0);
+        break;
+      }
     }
   }
 
@@ -90,6 +112,9 @@ class _BrowserScreenState extends State<BrowserScreen> {
 
     final fileName = url.split('/').last.split('?').first;
     if (fileName.isEmpty) return;
+
+    // Brauzeri əvvəlki səhifəyə qaytar
+    _webviewController.goBack();
 
     showDialog(
       context: context,
