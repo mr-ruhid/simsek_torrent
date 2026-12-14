@@ -147,7 +147,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
 
       final response = await request.close();
 
-      final contentDisposition = response.headers.value(HttpHeaders.contentDispositionHeader);
+      // Xətanın düzəldildiyi yer: 'content-disposition' sətri istifadə edildi
+      final contentDisposition = response.headers.value('content-disposition');
       final contentType = response.headers.value(HttpHeaders.contentTypeHeader);
       final contentLength = response.contentLength;
 
@@ -159,8 +160,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
       // 1. Content-Disposition: attachment varsa → fayldır
       if (contentDisposition != null && contentDisposition.toLowerCase().contains('attachment')) {
         isFile = true;
-        // Fayl adını Content-Disposition-dan çıxar
-        final filenameMatch = RegExp(r'filename\*?=(?:UTF-8\'\')?["\']?([^"\';]+)', caseSensitive: false).firstMatch(contentDisposition);
+        // Fayl adını Content-Disposition-dan çıxar (Xətanın düzəldildiyi RegExp)
+        final filenameMatch = RegExp(r"filename\*?=(?:UTF-8'')?[\"']?([^\"';]+)", caseSensitive: false).firstMatch(contentDisposition);
         if (filenameMatch != null) {
           fileName = Uri.decodeComponent(filenameMatch.group(1) ?? '');
         }
