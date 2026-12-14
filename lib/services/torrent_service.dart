@@ -1,5 +1,6 @@
 import 'dart:async';
-import 'package:libtorrent_dart/libtorrent_dart.dart';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import '../models/torrent_model.dart';
 
 class TorrentService {
@@ -7,113 +8,106 @@ class TorrentService {
   factory TorrentService() => _instance;
   TorrentService._internal();
 
-  Session? _session;
-  final Map<String, TorrentHandle> _torrents = {};
+  final List<TorrentModel> _torrents = [];
   final StreamController<List<TorrentModel>> _torrentsController =
   StreamController<List<TorrentModel>>.broadcast();
 
   Stream<List<TorrentModel>> get torrentsStream => _torrentsController.stream;
 
+  // Simulyasiya üçün Timer
+  Timer? _simulationTimer;
+
   Future<void> init() async {
-    _session = createSession();
-    _startPolling();
-  }
-
-  void _startPolling() {
-    Timer.periodic(const Duration(seconds: 1), (_) {
-      _updateTorrents();
-    });
-  }
-
-  void _updateTorrents() {
-    if (_session == null) return;
-
-    final List<TorrentModel> torrents = [];
-
-    for (final entry in _torrents.entries) {
-      final handle = entry.value;
-      final status = handle.getStatus();
-
-      torrents.add(TorrentModel(
-        id: entry.key,
-        name: handle.name,
-        magnetLink: '',
-        status: _mapStatus(status.state),
-        progress: status.progress,
-        downloadSpeed: status.downloadRate,
-        totalSize: status.total,
-        downloadedSize: status.totalDone,
-        addedAt: DateTime.now(),
-      ));
-    }
-
-    _torrentsController.add(torrents);
-  }
-
-  TorrentStatus _mapStatus(int state) {
-    switch (state) {
-      case 0: return TorrentStatus.paused;
-      case 1: return TorrentStatus.downloading;
-      case 2: return TorrentStatus.completed;
-      default: return TorrentStatus.error;
-    }
+    // İlk yükləməni göndər
+    _torrentsController.add(List.from(_torrents));
   }
 
   Future<void> addTorrentFile(String filePath) async {
-    if (_session == null) return;
+    // Fayl adını çıxar
+    final fileName = filePath.split(Platform.pathSeparator).last;
 
-    final handle = _session!.addTorrentFile(
-      torrentFilePath: filePath,
-      savePath: 'C:\\Users\\${_getUsername()}\\Downloads',
+    final newTorrent = TorrentModel(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      name: fileName,
+      magnetLink: '',
+      status: TorrentStatus.downloading,
+      progress: 0.0,
+      downloadSpeed: 0,
+      totalSize: 1024 * 1024 * 500, // 500 MB simulyasiya
+      downloadedSize: 0,
+      addedAt: DateTime.now(),
     );
 
-    _torrents[handle.id] = handle;
-    _updateTorrents();
+    _torrents.add(newTorrent);
+    _torrentsController.add(List.from(_torrents));
+
+    // Yükləməni simulyasiya et
+    _startSimulation(newTorrent.id);
   }
 
   Future<void> addMagnet(String magnetLink) async {
-    if (_session == null) return;
-
-    final handle = _session!.addMagnet(
-      magnetUri: magnetLink,
-      savePath: 'C:\\Users\\${_getUsername()}\\Downloads',
+    final newTorrent = TorrentModel(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      name: 'Magnet Link - ${magnetLink.substring(0, 20)}...',
+      magnetLink: magnetLink,
+      status: TorrentStatus.downloading,
+      progress: 0.0,
+      downloadSpeed: 0,
+      totalSize: 1024 * 1024 * 1024, // 1 GB simulyasiya
+      downloadedSize: 0,
+      addedAt: DateTime.now(),
     );
 
-    _torrents[handle.id] = handle;
-    _updateTorrents();
+    _torrents.add(newTorrent);
+    _torrentsController.add(List.from(_torrents));
+    _startSimulation(newTorrent.id);
   }
 
   void pauseTorrent(String id) {
-    final handle = _torrents[id];
-    if (handle != null) {
-      handle.pause();
-      _updateTorrents();
+    final index = _torrents.indexWhere((t) => t.id == id);
+    if (index != -1) {
+      _torrents[index] = _torrents[index].copyWith(status: TorrentStatus.paused);
+      _torrentsController.add(List.from(_torrents));
     }
   }
 
   void resumeTorrent(String id) {
-    final handle = _torrents[id];
-    if (handle != null) {
-      handle.resume();
-      _updateTorrents();
+    final index = _torrents.indexWhere((t) => t.id == id);
+    if (index != -1) {
+      _torrents[index] = _torrents[index].copyWith(status: TorrentStatus.downloading);
+      _torrentsController.add(List.from(_torrents));
+      _startSimulation(id);
     }
   }
 
   void removeTorrent(String id) {
-    final handle = _torrents[id];
-    if (handle != null) {
-      handle.remove();
-      _torrents.remove(id);
-      _updateTorrents();
-    }
+    _torrents.removeWhere((t) => t.id == id);
+    _torrentsController.add(List.from(_torrents));
   }
 
-  String _getUsername() {
-    return 'ruhid';
+  void _startSimulation(String id) {
+    _simulationTimer?.cancel();
+    _simulationTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      final index = _torrents.indexWhere((t) => t.id == id);
+      if (index != -1 && _torrents[index].status == TorrentStatus.downloading) {
+        final current = _torrents[index];
+        final increment = 1024 * 1024 * 5; // 5 MB/s
+        final newDownloaded = current.downloadedSize + increment;
+        final newProgress = (newDownloaded / current.totalSize).clamp(0.0, 1.0);
+
+        _torrents[index] = current.copyWith(
+          downloadedSize: newDownloaded,
+          progress: newProgress,
+          downloadSpeed: increment,
+          status: newProgress >= 1.0 ? TorrentStatus.completed : TorrentStatus.downloading,
+        );
+        _torrentsController.add(List.from(_torrents));
+      }
+    });
   }
 
   void dispose() {
-    _session?.close();
+    _simulationTimer?.cancel();
     _torrentsController.close();
   }
 }
