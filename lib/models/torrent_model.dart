@@ -5,6 +5,11 @@ enum TorrentStatus {
   error,
 }
 
+enum DownloadType {
+  torrent,
+  http,
+}
+
 class TorrentModel {
   final String id;
   final String name;
@@ -15,6 +20,8 @@ class TorrentModel {
   final int totalSize;
   final int downloadedSize;
   final DateTime addedAt;
+  final DownloadType type;
+  final String savePath;
 
   const TorrentModel({
     required this.id,
@@ -26,6 +33,8 @@ class TorrentModel {
     required this.totalSize,
     required this.downloadedSize,
     required this.addedAt,
+    this.type = DownloadType.torrent,
+    this.savePath = '',
   });
 
   TorrentModel copyWith({
@@ -38,6 +47,8 @@ class TorrentModel {
     int? totalSize,
     int? downloadedSize,
     DateTime? addedAt,
+    DownloadType? type,
+    String? savePath,
   }) {
     return TorrentModel(
       id: id ?? this.id,
@@ -49,6 +60,8 @@ class TorrentModel {
       totalSize: totalSize ?? this.totalSize,
       downloadedSize: downloadedSize ?? this.downloadedSize,
       addedAt: addedAt ?? this.addedAt,
+      type: type ?? this.type,
+      savePath: savePath ?? this.savePath,
     );
   }
 
@@ -62,6 +75,8 @@ class TorrentModel {
     'totalSize': totalSize,
     'downloadedSize': downloadedSize,
     'addedAt': addedAt.toIso8601String(),
+    'type': type.index,
+    'savePath': savePath,
   };
 
   factory TorrentModel.fromJson(Map<String, dynamic> json) => TorrentModel(
@@ -74,5 +89,7 @@ class TorrentModel {
     totalSize: json['totalSize'] as int,
     downloadedSize: json['downloadedSize'] as int,
     addedAt: DateTime.parse(json['addedAt'] as String),
+    type: DownloadType.values[json['type'] as int? ?? 0],
+    savePath: json['savePath'] as String? ?? '',
   );
 }
