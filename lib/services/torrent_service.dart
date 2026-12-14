@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:io';
-import 'package:libtorrent_dart/libtorrent_dart.dart';
+import 'package:libtorrent_dart/libtorrent_dart.dart' hide TorrentStatus;
 import '../models/torrent_model.dart';
 
 class TorrentService {
@@ -29,8 +29,8 @@ class TorrentService {
     final savePath = '${Platform.environment['USERPROFILE']}\\Downloads\\SimsekTorrent';
     Directory(savePath).createSync(recursive: true);
 
-    final handle = _session!.addTorrentFile(
-      torrentFilePath: filePath,
+    final handle = _session!.addTorrent(
+      torrentPath: filePath,
       savePath: savePath,
     );
 
@@ -88,43 +88,51 @@ class TorrentService {
       final handle = _handles[_torrents[i].id];
       if (handle != null) {
         final status = handle.getStatus();
+
+        TorrentStatus newStatus;
+        if (status.progress >= 1.0) {
+          newStatus = TorrentStatus.completed;
+        } else if (status.downloadRate == 0 && status.progress > 0) {
+          newStatus = TorrentStatus.paused;
+        } else {
+          newStatus = TorrentStatus.downloading;
+        }
+
         _torrents[i] = _torrents[i].copyWith(
           progress: status.progress,
-          downloadSpeed: status.downloadRate,
-          totalSize: status.total,
+          downloadSpeed: status.downloadRate.toInt(),
+          totalSize: status.totalWanted,
           downloadedSize: status.totalDone,
-          status: _mapStatus(status.state),
-          name: _torrents[i].name == 'Yüklənir...' && status.name != null
-              ? status.name!
-              : _torrents[i].name,
+          status: newStatus,
+          name: handle.name ?? _torrents[i].name,
         );
       }
     }
     _torrentsController.add(List.from(_torrents));
   }
 
-  TorrentStatus _mapStatus(int state) {
-    switch (state) {
-      case 0: return TorrentStatus.paused;
-      case 1: return TorrentStatus.downloading;
-      case 2: return TorrentStatus.completed;
-      default: return TorrentStatus.error;
+  void pauseTorrent(String id) {
+    final handle = _handles[id];
+    if (handle != null) {
+      handle.pause();
+      _updateTorrents();
     }
   }
 
-  void pauseTorrent(String id) {
-    _handles[id]?.pause();
-    _updateTorrents();
-  }
-
   void resumeTorrent(String id) {
-    _handles[id]?.resume();
-    _updateTorrents();
+    final handle = _handles[id];
+    if (handle != null) {
+      handle.resume();
+      _updateTorrents();
+    }
   }
 
   void removeTorrent(String id) {
-    _handles[id]?.remove();
-    _handles.remove(id);
+    final handle = _handles[id];
+    if (handle != null && _session != null) {
+      _session!.removeTorrent(handle);
+      _handles.remove(id);
+    }
     _torrents.removeWhere((t) => t.id == id);
     _updateTorrents();
   }
@@ -132,7 +140,9 @@ class TorrentService {
   void dispose() {
     _pollTimer?.cancel();
     for (final handle in _handles.values) {
-      handle.remove();
+      if (_session != null) {
+        _session!.removeTorrent(handle);
+      }
     }
     _session?.close();
     _torrentsController.close();
