@@ -36,5 +36,8 @@
   "bing": "Bing",
   "duckduckgo": "DuckDuckGo",
   "yandex": "Yandex",
-  "baidu": "Baidu"
+  "baidu": "Baidu",
+  "browser": "Brauzer",
+  "homepage": "Ana Səhifə",
+  "block_popups": "Pop-up-ları bloklamaq"
 }

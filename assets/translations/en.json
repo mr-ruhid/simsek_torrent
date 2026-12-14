@@ -31,10 +31,13 @@
   "http_downloads": "HTTP Downloads",
   "enable_http": "Enable HTTP Downloader",
   "http_max_parts": "Max Parallel Parts",
-  "search_engine": "Search Engine",
   "google": "Google",
   "bing": "Bing",
   "duckduckgo": "DuckDuckGo",
   "yandex": "Yandex",
-  "baidu": "Baidu"
+  "baidu": "Baidu",
+  "browser": "Browser",
+  "homepage": "Homepage",
+  "block_popups": "Block Pop-ups",
+  "search_engine": "Search Engine"
 }

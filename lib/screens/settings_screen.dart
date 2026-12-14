@@ -13,17 +13,22 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   final _settingsBox = Hive.box('settings_box');
+
   late String _downloadPath;
   final _downloadPathController = TextEditingController();
 
   late String _language;
-  late String _searchEngine;
   late int _maxConnections;
   late bool _sequentialDownload;
   late int _uploadLimit;
   late int _downloadLimit;
   late bool _enableHttp;
   late int _httpMaxParts;
+
+  // Brauzer ayarları
+  late String _searchEngine;
+  late String _homepage;
+  late bool _blockPopups;
 
   @override
   void initState() {
@@ -33,18 +38,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _downloadPathController.text = _downloadPath;
 
     _language = _settingsBox.get('language', defaultValue: 'az') as String;
-    _searchEngine = _settingsBox.get('search_engine', defaultValue: 'google') as String;
     _maxConnections = _settingsBox.get('max_connections', defaultValue: 50) as int;
     _sequentialDownload = _settingsBox.get('sequential_download', defaultValue: false) as bool;
     _uploadLimit = _settingsBox.get('upload_limit', defaultValue: 0) as int;
     _downloadLimit = _settingsBox.get('download_limit', defaultValue: 0) as int;
     _enableHttp = _settingsBox.get('enable_http', defaultValue: false) as bool;
     _httpMaxParts = _settingsBox.get('http_max_parts', defaultValue: 8) as int;
+
+    // Brauzer ayarlarını yüklə
+    _searchEngine = _settingsBox.get('search_engine', defaultValue: 'google') as String;
+    _homepage = _settingsBox.get('homepage', defaultValue: 'google') as String;
+    _blockPopups = _settingsBox.get('block_popups', defaultValue: true) as bool;
   }
 
-  String _getUsername() {
-    return 'ruhid';
-  }
+  String _getUsername() => 'ruhid';
 
   @override
   void dispose() {
@@ -72,6 +79,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 32),
+
+          // Dil Bölməsi
           _buildSection(
             context: context,
             icon: Icons.language,
@@ -92,26 +101,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 24),
+
+          // Brauzer Bölməsi (YENİ)
           _buildSection(
             context: context,
-            icon: Icons.search,
-            title: 'search_engine'.tr(),
-            child: DropdownButtonFormField<String>(
-              value: _searchEngine,
-              decoration: const InputDecoration(hintText: 'Select search engine'),
-              items: const [
-                DropdownMenuItem(value: 'google', child: Text('Google')),
-                DropdownMenuItem(value: 'bing', child: Text('Bing')),
-                DropdownMenuItem(value: 'duckduckgo', child: Text('DuckDuckGo')),
-                DropdownMenuItem(value: 'yandex', child: Text('Yandex')),
-                DropdownMenuItem(value: 'baidu', child: Text('Baidu')),
+            icon: Icons.public,
+            title: 'browser'.tr(),
+            child: Column(
+              children: [
+                _buildDropdown(
+                  label: 'search_engine'.tr(),
+                  value: _searchEngine,
+                  items: const {
+                    'google': 'Google',
+                    'bing': 'Bing',
+                    'duckduckgo': 'DuckDuckGo',
+                    'yandex': 'Yandex',
+                    'baidu': 'Baidu',
+                  },
+                  onChanged: (v) => _saveSetting('search_engine', v),
+                ),
+                const SizedBox(height: 16),
+                _buildDropdown(
+                  label: 'homepage'.tr(),
+                  value: _homepage,
+                  items: const {
+                    'google': 'Google',
+                    'bing': 'Bing',
+                    'duckduckgo': 'DuckDuckGo',
+                    'yandex': 'Yandex',
+                    'baidu': 'Baidu',
+                  },
+                  onChanged: (v) => _saveSetting('homepage', v),
+                ),
+                const SizedBox(height: 16),
+                _buildToggle(
+                  label: 'block_popups'.tr(),
+                  value: _blockPopups,
+                  onChanged: (v) => _saveSetting('block_popups', v),
+                ),
               ],
-              onChanged: (value) {
-                if (value != null) _saveSetting('search_engine', value);
-              },
             ),
           ),
           const SizedBox(height: 24),
+
+          // Yükləmə Qovluğu
           _buildSection(
             context: context,
             icon: Icons.folder,
@@ -130,6 +164,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 24),
+
+          // Torrent Bölməsi
           _buildSection(
             context: context,
             icon: Icons.cloud_download,
@@ -147,6 +183,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 24),
+
+          // HTTP Bölməsi
           _buildSection(
             context: context,
             icon: Icons.http,
@@ -161,6 +199,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  // Köməkçi Widget: Dropdown
+  Widget _buildDropdown({
+    required BuildContext context,
+    required String label,
+    required String value,
+    required Map<String, String> items,
+    required ValueChanged<String> onChanged,
+  }) {
+    return Row(
+      children: [
+        Expanded(child: Text(label, style: Theme.of(context).textTheme.bodyMedium)),
+        const SizedBox(width: 12),
+        SizedBox(
+          width: 160,
+          child: DropdownButtonFormField<String>(
+            value: value,
+            decoration: const InputDecoration(isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8)),
+            items: items.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
+            onChanged: (v) { if (v != null) onChanged(v); },
+          ),
+        ),
+      ],
     );
   }
 
