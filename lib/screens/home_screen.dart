@@ -4,6 +4,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:window_manager/window_manager.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 
 import '../services/torrent_service.dart';
 import '../models/torrent_model.dart';
