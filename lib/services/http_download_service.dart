@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import '../models/torrent_model.dart';
 
@@ -59,7 +60,6 @@ class HttpDownloadService {
     _activeClients[download.id] = client;
 
     try {
-      // 1. Faylın ölçüsünü öyrən (HEAD request)
       int totalSize = -1;
       bool supportsRange = false;
 
@@ -77,7 +77,6 @@ class HttpDownloadService {
         debugPrint('HEAD request uğursuz: $e, GET ilə davam edirik');
       }
 
-      // HEAD uğursuz olduqda, GET ilə Content-Length al
       if (totalSize <= 0) {
         try {
           final getRequest = await client.openUrl('GET', Uri.parse(download.magnetLink));
@@ -103,7 +102,6 @@ class HttpDownloadService {
 
       _updateDownload(download.id, totalSize: totalSize > 0 ? totalSize : 0);
 
-      // 2. Parçalı yükləmə və ya tək axın
       if (totalSize > 0 && supportsRange) {
         await _downloadInChunks(download, finalPath, totalSize, client);
       } else {
