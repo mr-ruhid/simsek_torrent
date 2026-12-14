@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:webview_windows/webview_windows.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import '../theme/app_theme.dart';
+import '../services/http_download_service.dart';
 
 class BrowserScreen extends StatefulWidget {
   const BrowserScreen({super.key});
@@ -17,6 +18,17 @@ class _BrowserScreenState extends State<BrowserScreen> {
 
   String _searchEngine = 'google';
   String _homepage = 'google';
+
+  // Fayl yükləmələri üçün uzantılar
+  final List<String> _downloadableExtensions = [
+    '.mp4', '.mkv', '.avi', '.mov', '.wmv',  // Video
+    '.mp3', '.wav', '.flac', '.aac',         // Audio
+    '.zip', '.rar', '.7z', '.tar', '.gz',    // Arxiv
+    '.exe', '.msi', '.dmg',                  // Proqram
+    '.pdf', '.doc', '.docx', '.xls', '.ppt', // Sənəd
+    '.iso', '.img',                          // Disk şəkli
+    '.apk',                                  // Android proqram
+  ];
 
   @override
   void initState() {
@@ -48,17 +60,78 @@ class _BrowserScreenState extends State<BrowserScreen> {
 
       await _webviewController.loadUrl(_getHomepageUrl());
 
+      // URL dəyişikliklərini izlə
       _webviewController.url.listen((url) {
         if (mounted) {
           setState(() {
             _currentUrl = url;
             _urlController.text = url;
           });
+
+          // Fayl yükləməsi olub-olmadığını yoxla
+          _checkForDownloadableFile(url);
         }
       });
     } catch (e) {
       debugPrint('WebView xətası: $e');
     }
+  }
+
+  void _checkForDownloadableFile(String url) {
+    final lowerUrl = url.toLowerCase();
+
+    // URL fayl uzantısı ilə bitirsə
+    for (final ext in _downloadableExtensions) {
+      if (lowerUrl.endsWith(ext) || lowerUrl.contains('$ext?')) {
+        _showDownloadDialog(url);
+        break;
+      }
+    }
+  }
+
+  void _showDownloadDialog(String url) {
+    final fileName = url.split('/').last.split('?').first;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Fayl Yükləməsi'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Fayl aşkarlandı:'),
+            const SizedBox(height: 8),
+            Text(
+              fileName,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 16),
+            const Text('Bu faylı yükləmək istəyirsiniz?'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              // Brauzeri əvvəlki səhifəyə qaytar
+              _webviewController.goBack();
+            },
+            child: const Text('Xeyr'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              // HttpDownloadService-ə ötür
+              HttpDownloadService().addUrl(url);
+              // Brauzeri əvvəlki səhifəyə qaytar
+              _webviewController.goBack();
+            },
+            child: const Text('Bəli, Yüklə'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
