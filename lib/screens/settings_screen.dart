@@ -17,6 +17,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _downloadPathController = TextEditingController();
 
   late String _language;
+  late String _searchEngine;
   late int _maxConnections;
   late bool _sequentialDownload;
   late int _uploadLimit;
@@ -32,6 +33,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _downloadPathController.text = _downloadPath;
 
     _language = _settingsBox.get('language', defaultValue: 'az') as String;
+    _searchEngine = _settingsBox.get('search_engine', defaultValue: 'google') as String;
     _maxConnections = _settingsBox.get('max_connections', defaultValue: 50) as int;
     _sequentialDownload = _settingsBox.get('sequential_download', defaultValue: false) as bool;
     _uploadLimit = _settingsBox.get('upload_limit', defaultValue: 0) as int;
@@ -74,27 +76,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
             context: context,
             icon: Icons.language,
             title: 'Language',
-            child: Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    value: _language,
-                    decoration: const InputDecoration(
-                      hintText: 'Select language',
-                    ),
-                    items: const [
-                      DropdownMenuItem(value: 'az', child: Text('Azərbaycan')),
-                      DropdownMenuItem(value: 'en', child: Text('English')),
-                    ],
-                    onChanged: (value) async {
-                      if (value != null) {
-                        await _saveSetting('language', value);
-                        context.setLocale(Locale(value));
-                      }
-                    },
-                  ),
-                ),
+            child: DropdownButtonFormField<String>(
+              value: _language,
+              decoration: const InputDecoration(hintText: 'Select language'),
+              items: const [
+                DropdownMenuItem(value: 'az', child: Text('Azərbaycan')),
+                DropdownMenuItem(value: 'en', child: Text('English')),
               ],
+              onChanged: (value) async {
+                if (value != null) {
+                  await _saveSetting('language', value);
+                  context.setLocale(Locale(value));
+                }
+              },
+            ),
+          ),
+          const SizedBox(height: 24),
+          _buildSection(
+            context: context,
+            icon: Icons.search,
+            title: 'search_engine'.tr(),
+            child: DropdownButtonFormField<String>(
+              value: _searchEngine,
+              decoration: const InputDecoration(hintText: 'Select search engine'),
+              items: const [
+                DropdownMenuItem(value: 'google', child: Text('Google')),
+                DropdownMenuItem(value: 'bing', child: Text('Bing')),
+                DropdownMenuItem(value: 'duckduckgo', child: Text('DuckDuckGo')),
+                DropdownMenuItem(value: 'yandex', child: Text('Yandex')),
+                DropdownMenuItem(value: 'baidu', child: Text('Baidu')),
+              ],
+              onChanged: (value) {
+                if (value != null) _saveSetting('search_engine', value);
+              },
             ),
           ),
           const SizedBox(height: 24),
@@ -107,16 +121,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Expanded(
                   child: TextField(
                     controller: _downloadPathController,
-                    decoration: const InputDecoration(
-                      hintText: 'C:\\Users\\...\\Downloads',
-                    ),
+                    decoration: const InputDecoration(hintText: 'C:\\Users\\...\\Downloads'),
                   ),
                 ),
                 const SizedBox(width: 12),
-                FilledButton(
-                  onPressed: _selectFolder,
-                  child: const Text('Seç'),
-                ),
+                FilledButton(onPressed: _selectFolder, child: const Text('Seç')),
               ],
             ),
           ),
@@ -127,32 +136,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title: 'Torrent',
             child: Column(
               children: [
-                _buildNumberField(
-                  label: 'max_connections'.tr(),
-                  value: _maxConnections,
-                  suffix: 'connections',
-                  onChanged: (v) => _saveSetting('max_connections', v),
-                ),
+                _buildNumberField(label: 'max_connections'.tr(), value: _maxConnections, suffix: 'connections', onChanged: (v) => _saveSetting('max_connections', v)),
                 const SizedBox(height: 16),
-                _buildToggle(
-                  label: 'sequential_download'.tr(),
-                  value: _sequentialDownload,
-                  onChanged: (v) => _saveSetting('sequential_download', v),
-                ),
+                _buildToggle(label: 'sequential_download'.tr(), value: _sequentialDownload, onChanged: (v) => _saveSetting('sequential_download', v)),
                 const SizedBox(height: 16),
-                _buildNumberField(
-                  label: 'upload_limit'.tr(),
-                  value: _uploadLimit,
-                  suffix: 'KB/s (0 = unlimited)',
-                  onChanged: (v) => _saveSetting('upload_limit', v),
-                ),
+                _buildNumberField(label: 'upload_limit'.tr(), value: _uploadLimit, suffix: 'KB/s (0 = unlimited)', onChanged: (v) => _saveSetting('upload_limit', v)),
                 const SizedBox(height: 16),
-                _buildNumberField(
-                  label: 'download_limit'.tr(),
-                  value: _downloadLimit,
-                  suffix: 'KB/s (0 = unlimited)',
-                  onChanged: (v) => _saveSetting('download_limit', v),
-                ),
+                _buildNumberField(label: 'download_limit'.tr(), value: _downloadLimit, suffix: 'KB/s (0 = unlimited)', onChanged: (v) => _saveSetting('download_limit', v)),
               ],
             ),
           ),
@@ -163,18 +153,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title: 'http_downloads'.tr(),
             child: Column(
               children: [
-                _buildToggle(
-                  label: 'enable_http'.tr(),
-                  value: _enableHttp,
-                  onChanged: (v) => _saveSetting('enable_http', v),
-                ),
+                _buildToggle(label: 'enable_http'.tr(), value: _enableHttp, onChanged: (v) => _saveSetting('enable_http', v)),
                 const SizedBox(height: 16),
-                _buildNumberField(
-                  label: 'http_max_parts'.tr(),
-                  value: _httpMaxParts,
-                  suffix: 'parts',
-                  onChanged: (v) => _saveSetting('http_max_parts', v),
-                ),
+                _buildNumberField(label: 'http_max_parts'.tr(), value: _httpMaxParts, suffix: 'parts', onChanged: (v) => _saveSetting('http_max_parts', v)),
               ],
             ),
           ),
@@ -191,22 +172,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             Icon(icon, color: AppColors.accentGold, size: 20),
             const SizedBox(width: 10),
-            Text(
-              title,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: AppColors.textPrimary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+            Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
           ],
         ),
         const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: child,
-          ),
-        ),
+        Card(child: Padding(padding: const EdgeInsets.all(16), child: child)),
       ],
     );
   }
@@ -214,18 +184,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _buildNumberField({required String label, required int value, required String suffix, required ValueChanged<int> onChanged}) {
     return Row(
       children: [
-        Expanded(
-          child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
-        ),
+        Expanded(child: Text(label, style: Theme.of(context).textTheme.bodyMedium)),
         const SizedBox(width: 12),
         SizedBox(
-          width: 120,
+          width: 140,
           child: TextField(
             keyboardType: TextInputType.number,
-            decoration: InputDecoration(
-              suffixText: suffix,
-              suffixStyle: Theme.of(context).textTheme.bodySmall,
-            ),
+            decoration: InputDecoration(suffixText: suffix, suffixStyle: Theme.of(context).textTheme.bodySmall),
             controller: TextEditingController(text: value.toString()),
             onSubmitted: (v) {
               final parsed = int.tryParse(v);
@@ -242,11 +207,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(label, style: Theme.of(context).textTheme.bodyMedium),
-        Switch(
-          value: value,
-          activeColor: AppColors.accentGold,
-          onChanged: onChanged,
-        ),
+        Switch(value: value, activeColor: AppColors.accentGold, onChanged: onChanged),
       ],
     );
   }
@@ -263,7 +224,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<String?> _pickDirectory() async {
-    // FilePicker ilə qovluq seçimi - sadələşdirilmiş
     return null;
   }
 }
