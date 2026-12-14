@@ -1,7 +1,7 @@
 name: simsek_torrent
 description: A fast and lightweight torrent client built with Flutter
 publish_to: 'none'
-version: 1.0.0+1
+version: 0.1.0-beta+1
 
 environment:
   sdk: ^3.0.0
