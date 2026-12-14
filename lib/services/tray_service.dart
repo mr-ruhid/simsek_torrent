@@ -1,66 +1,74 @@
 import 'dart:io';
 import 'package:system_tray/system_tray.dart';
 import 'package:window_manager/window_manager.dart';
+import 'package:flutter/foundation.dart';
 
 class TrayService {
   static final TrayService _instance = TrayService._internal();
   factory TrayService() => _instance;
   TrayService._internal();
 
-  late final AppWindow _appWindow;
   late final SystemTray _systemTray;
 
   Future<void> init() async {
-    _appWindow = AppWindow();
     _systemTray = SystemTray();
 
+    // İkonun mövcud olub-olmadığını yoxla
     final iconPath = 'assets/logo/app_logo.png';
+    final iconFile = File(iconPath);
+    final actualIconPath = iconFile.existsSync() ? iconPath : '';
 
-    await _systemTray.initSystemTray(
-      title: 'Simsek Torrent',
-      iconPath: iconPath,
-      toolTip: 'Simsek Torrent - Fast & Lightweight',
-    );
+    try {
+      await _systemTray.initSystemTray(
+        title: 'Simsek Torrent',
+        iconPath: actualIconPath,
+        toolTip: 'Simsek Torrent - Fast & Lightweight',
+      );
 
-    final Menu menu = Menu();
-    await menu.buildFrom([
-      MenuItemLabel(
-        label: 'Show / Hide',
-        onClicked: (menuItem) {
-          _toggleWindowVisibility();
-        },
-      ),
-      MenuSeparator(),
-      MenuItemLabel(
-        label: 'Exit',
-        onClicked: (menuItem) {
-          _exitApp();
-        },
-      ),
-    ]);
+      final Menu menu = Menu();
+      await menu.buildFrom([
+        MenuItemLabel(
+          label: 'Show / Hide',
+          onClicked: (menuItem) {
+            _toggleWindowVisibility();
+          },
+        ),
+        MenuSeparator(),
+        MenuItemLabel(
+          label: 'Exit',
+          onClicked: (menuItem) {
+            _exitApp();
+          },
+        ),
+      ]);
 
-    await _systemTray.setContextMenu(menu);
+      await _systemTray.setContextMenu(menu);
 
-    _systemTray.registerSystemTrayEventHandler((eventName) {
-      if (eventName == kSystemTrayEventClick) {
-        windowManager.show();
-        windowManager.focus();
-      }
-    });
+      _systemTray.registerSystemTrayEventHandler((eventName) {
+        if (eventName == kSystemTrayEventClick) {
+          windowManager.show();
+          windowManager.focus();
+        }
+      });
+    } catch (e) {
+      debugPrint('SystemTray xətası (proqram yenə də işləyəcək): $e');
+    }
   }
 
   void _toggleWindowVisibility() async {
     final isVisible = await windowManager.isVisible();
     if (isVisible) {
-      windowManager.hide();
+      await windowManager.hide();
     } else {
-      windowManager.show();
-      windowManager.focus();
+      await windowManager.show();
+      await windowManager.focus();
     }
   }
 
   void _exitApp() {
-    _systemTray.destroy();
+    try {
+      _systemTray.destroy();
+    } catch (_) {}
     windowManager.setPreventClose(false);
     windowManager.destroy();
     exit(0);

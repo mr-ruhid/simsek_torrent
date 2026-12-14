@@ -20,7 +20,7 @@ Future<void> main() async {
     size: Size(400, 300),
     minimumSize: Size(900, 600),
     center: true,
-    backgroundColor: Colors.transparent,
+    backgroundColor: Color(0xFF0F1115),
     skipTaskbar: false,
     titleBarStyle: TitleBarStyle.hidden,
     title: 'Simsek Torrent',
@@ -33,8 +33,6 @@ Future<void> main() async {
     await windowManager.setSize(const Size(1200, 750));
     windowManager.setPreventClose(true);
   });
-
-  await TrayService().init();
 
   runApp(
     EasyLocalization(
@@ -58,6 +56,18 @@ class _MyAppState extends State<MyApp> with WindowListener {
   void initState() {
     super.initState();
     windowManager.addListener(this);
+    // Tray-i async olaraq, proqram render olunduqdan sonra qururuq
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _initTray();
+    });
+  }
+
+  Future<void> _initTray() async {
+    try {
+      await TrayService().init();
+    } catch (e) {
+      debugPrint('Tray init xətası: $e');
+    }
   }
 
   @override
@@ -67,8 +77,11 @@ class _MyAppState extends State<MyApp> with WindowListener {
   }
 
   @override
-  void onWindowClose() {
-    windowManager.hide();
+  void onWindowClose() async {
+    final isPreventClose = await windowManager.isPreventClose();
+    if (isPreventClose) {
+      await windowManager.hide();
+    }
   }
 
   @override
