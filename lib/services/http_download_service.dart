@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:webview_windows/webview_windows.dart';
 import '../models/torrent_model.dart';
 
 class HttpDownloadService {
@@ -10,313 +11,289 @@ class HttpDownloadService {
   HttpDownloadService._internal();
 
   final List<TorrentModel> _downloads = [];
-  final Map<String, HttpClient> _activeClients = {};
-  final Set<String> _pausedDownloads = {};
-  final StreamController<List<TorrentModel>> _controller =
-  StreamController<List<TorrentModel>>.broadcast();
+  final Map<String, HttpClient> _clients = {}; // aktiv sessiyalar
+  final Map<String, Future<void>> _tasks = {};
+  final Map<String, int> _partCounts = {};
+  final Map<String, String> _browserIds = {}; // WebView2 fayl yolu -> id
+  final _controller = StreamController<List<TorrentModel>>.broadcast();
+  int _lastId = 0;
 
   Stream<List<TorrentModel>> get downloadsStream => _controller.stream;
 
   String get _downloadPath {
-    final box = Hive.box('settings_box');
-    final homeDir = 'C:\\Users\\${Platform.environment['USERNAME']}';
-    return box.get('download_path', defaultValue: '$homeDir\\Downloads\\SimsekTorrent') as String;
+    final home = Platform.environment['USERPROFILE'];
+    return Hive.box('settings_box')
+        .get('download_path', defaultValue: '$home\\Downloads\\SimsekTorrent') as String;
   }
 
-  int get _maxParts {
-    return Hive.box('settings_box').get('http_max_parts', defaultValue: 8) as int;
+  int get _maxParts =>
+      (Hive.box('settings_box').get('http_max_parts', defaultValue: 8) as int).clamp(1, 16);
+
+  String _newId() {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    _lastId = now > _lastId ? now : _lastId + 1;
+    return '$_lastId';
+  }
+
+  // Qadağan simvolları təmizləyir və mövcud faylın üstünə yazmır
+  String _freePath(String folder, String rawName) {
+    var name = rawName.replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]'), '_').trim();
+    if (name.isEmpty) name = 'fayl';
+    final dot = name.lastIndexOf('.');
+    final base = dot > 0 ? name.substring(0, dot) : name;
+    final ext = dot > 0 ? name.substring(dot) : '';
+
+    var path = '$folder\\$name';
+    for (var i = 1;
+    File(path).existsSync() || _downloads.any((d) => d.savePath == path);
+    i++) {
+      path = '$folder\\$base ($i)$ext';
+    }
+    return path;
+  }
+
+  TorrentModel _model(String id, String url, String path, {DateTime? addedAt, int size = 0,
+    TorrentStatus status = TorrentStatus.downloading}) {
+    final done = status == TorrentStatus.completed;
+    return TorrentModel(
+      id: id,
+      name: path.split('\\').last,
+      magnetLink: url,
+      status: status,
+      progress: done ? 1.0 : 0.0,
+      downloadSpeed: 0,
+      totalSize: size,
+      downloadedSize: done ? size : 0,
+      addedAt: addedAt ?? DateTime.now(),
+      type: DownloadType.http,
+      savePath: path,
+    );
   }
 
   Future<void> addUrl(String url, {String? customFileName, String? customFolder}) async {
     final folder = customFolder ?? _downloadPath;
     Directory(folder).createSync(recursive: true);
-
-    final id = DateTime.now().millisecondsSinceEpoch.toString();
-    final fileName = customFileName ?? url.split('/').last.split('?').first;
-    final finalPath = '$folder\\$fileName';
-
-    final download = TorrentModel(
-      id: id,
-      name: fileName,
-      magnetLink: url,
-      status: TorrentStatus.downloading,
-      progress: 0.0,
-      downloadSpeed: 0,
-      totalSize: 0,
-      downloadedSize: 0,
-      addedAt: DateTime.now(),
-      type: DownloadType.http,
-      savePath: finalPath,
-    );
-
+    final name = customFileName ?? Uri.parse(url).pathSegments.lastOrNull ?? '';
+    final download = _model(_newId(), url, _freePath(folder, name));
     _downloads.add(download);
     _notify();
-
-    _startHttpDownload(download, finalPath);
+    _start(download.id);
   }
 
-  Future<void> _startHttpDownload(TorrentModel download, String finalPath) async {
-    final client = HttpClient();
-    _activeClients[download.id] = client;
+  void _start(String id) {
+    final previous = _tasks[id];
+    final client = HttpClient()..autoUncompress = false;
+    _clients[id] = client;
+    _tasks[id] = () async {
+      await previous; // köhnə sessiya faylları bağlasın
+      await _run(id, client);
+    }();
+  }
 
+  Future<HttpClientResponse> _get(HttpClient client, String url, [String? range]) async {
+    final request = await client.getUrl(Uri.parse(url));
+    if (range != null) request.headers.set(HttpHeaders.rangeHeader, range);
+    return request.close();
+  }
+
+  Directory _tempDir(TorrentModel d) => Directory('${d.savePath}.parts_${d.id}');
+
+  Future<void> _run(String id, HttpClient client) async {
+    bool active() => _clients[id] == client;
+    Timer? timer;
     try {
-      int totalSize = -1;
-      bool supportsRange = false;
+      if (!active()) return;
+      final d = _downloads.firstWhere((x) => x.id == id);
 
+      // Ölçü və Range dəstəyini yoxla (gövdəni endirmədən)
+      var total = 0;
+      var ranged = false;
+      final probe = HttpClient()..autoUncompress = false;
       try {
-        final headRequest = await client.openUrl('HEAD', Uri.parse(download.magnetLink));
-        headRequest.followRedirects = true;
-        headRequest.maxRedirects = 5;
-        final headResponse = await headRequest.close();
-
-        if (headResponse.statusCode == 200) {
-          totalSize = headResponse.contentLength;
-          supportsRange = headResponse.headers.value(HttpHeaders.acceptRangesHeader) == 'bytes';
+        final r = await _get(probe, d.magnetLink, 'bytes=0-0');
+        if (r.statusCode == 206) {
+          final header = r.headers.value(HttpHeaders.contentRangeHeader);
+          total = int.tryParse(header?.split('/').last ?? '') ?? 0;
+          ranged = total > 0;
+        } else if (r.statusCode == 200) {
+          total = r.contentLength > 0 ? r.contentLength : 0;
+        } else {
+          throw HttpException('Server cavabı: ${r.statusCode}');
         }
-      } catch (e) {
-        debugPrint('HEAD request uğursuz: $e, GET ilə davam edirik');
+      } finally {
+        probe.close(force: true);
       }
+      if (!active()) return;
 
-      if (totalSize <= 0) {
+      final temp = _tempDir(d)..createSync(recursive: true);
+      final parts = _partCounts.putIfAbsent(
+          id, () => ranged && total > 1048576 ? _maxParts : 1);
+      final files = List.generate(parts, (i) => File('${temp.path}\\part_$i'));
+      var done = 0;
+      _update(id, totalSize: total);
+      timer = Timer.periodic(const Duration(milliseconds: 500), (_) {
+        if (active()) {
+          _update(id,
+              downloadedSize: done,
+              progress: total > 0 ? (done / total).clamp(0.0, 1.0) : 0.0);
+        }
+      });
+
+      Future<void> fetch(int i) async {
+        final start = i * (total ~/ parts);
+        final end = i == parts - 1 ? total - 1 : start + total ~/ parts - 1;
+        final have = ranged && files[i].existsSync() ? files[i].lengthSync() : 0;
+        done += have;
+        if (ranged && have >= end - start + 1) return;
+
+        final r = await _get(
+            client, d.magnetLink, ranged ? 'bytes=${start + have}-$end' : null);
+        if (r.statusCode != (ranged ? 206 : 200)) {
+          throw HttpException('Server cavabı: ${r.statusCode}');
+        }
+        final sink = files[i].openWrite(mode: have > 0 ? FileMode.append : FileMode.write);
         try {
-          final getRequest = await client.openUrl('GET', Uri.parse(download.magnetLink));
-          getRequest.followRedirects = true;
-          getRequest.maxRedirects = 5;
-          getRequest.headers.set(HttpHeaders.rangeHeader, 'bytes=0-0');
-          final getResponse = await getRequest.close();
-
-          if (getResponse.statusCode == 206 || getResponse.statusCode == 200) {
-            final contentRange = getResponse.headers.value(HttpHeaders.contentRangeHeader);
-            if (contentRange != null && contentRange.contains('/')) {
-              totalSize = int.tryParse(contentRange.split('/').last) ?? -1;
-            } else {
-              totalSize = getResponse.contentLength;
-            }
-            supportsRange = getResponse.statusCode == 206;
+          await for (final chunk in r) {
+            if (!active()) return;
+            sink.add(chunk);
+            done += chunk.length;
           }
-          await getResponse.drain();
-        } catch (e) {
-          debugPrint('GET range request də uğursuz: $e');
+        } finally {
+          await sink.close();
         }
       }
 
-      _updateDownload(download.id, totalSize: totalSize > 0 ? totalSize : 0);
+      await Future.wait(List.generate(parts, fetch), eagerError: false);
+      if (!active()) return;
+      if (total > 0 && done != total) throw const HttpException('Fayl yarımçıq endi');
 
-      if (totalSize > 0 && supportsRange) {
-        await _downloadInChunks(download, finalPath, totalSize, client);
-      } else {
-        await _downloadSingleStream(download, finalPath, client);
+      final sink = File(d.savePath).openWrite();
+      try {
+        for (final file in files) {
+          await sink.addStream(file.openRead());
+        }
+      } finally {
+        await sink.close();
       }
-
+      temp.deleteSync(recursive: true);
+      _update(id,
+          status: TorrentStatus.completed,
+          totalSize: done,
+          downloadedSize: done,
+          progress: 1.0);
     } catch (e) {
       debugPrint('Yükləmə xətası: $e');
-      if (!_pausedDownloads.contains(download.id)) {
-        _updateDownload(download.id, status: TorrentStatus.error);
-      }
+      if (active()) _update(id, status: TorrentStatus.error);
     } finally {
-      _activeClients.remove(download.id);
-      client.close();
+      timer?.cancel();
+      client.close(force: true);
+      if (active()) _clients.remove(id);
     }
   }
 
-  Future<void> _downloadInChunks(TorrentModel download, String finalPath, int totalSize, HttpClient client) async {
-    final parts = _maxParts;
-    final chunkSize = totalSize ~/ parts;
-    final tempDir = Directory('${_downloadPath}\\temp_${download.id}');
-    tempDir.createSync();
+  // Brauzerin (WebView2) özünün endirdiyi faylları siyahıda göstərir
+  Future<void> trackBrowserDownload(WebviewDownloadEvent event) async {
+    final source = event.resultFilePath;
+    final size = event.totalBytesToReceive > 0 ? event.totalBytesToReceive : 0;
 
-    final futures = <Future>[];
-    final chunkPaths = <String>[];
-
-    for (int i = 0; i < parts; i++) {
-      final start = i * chunkSize;
-      final end = (i == parts - 1) ? totalSize - 1 : (start + chunkSize - 1);
-      final chunkPath = '${tempDir.path}\\part_$i';
-      chunkPaths.add(chunkPath);
-
-      futures.add(_downloadRange(download.magnetLink, chunkPath, start, end, client, parts, download.id));
-    }
-
-    await Future.wait(futures);
-
-    if (_pausedDownloads.contains(download.id)) return;
-
-    await _mergeChunks(finalPath, chunkPaths);
-    tempDir.deleteSync(recursive: true);
-
-    _updateDownload(download.id,
-      status: TorrentStatus.completed,
-      progress: 1.0,
-      downloadedSize: totalSize,
-    );
-  }
-
-  Future<void> _downloadRange(String url, String path, int start, int end, HttpClient client, int totalParts, String downloadId) async {
-    final file = File(path);
-    final sink = file.openWrite();
-
-    try {
-      final request = await client.getUrl(Uri.parse(url));
-      request.followRedirects = true;
-      request.maxRedirects = 5;
-      request.headers.set(HttpHeaders.rangeHeader, 'bytes=$start-$end');
-
-      final response = await request.close();
-
-      int received = 0;
-      await for (final chunk in response) {
-        if (_pausedDownloads.contains(downloadId)) {
-          await sink.close();
-          return;
-        }
-        sink.add(chunk);
-        received += chunk.length;
-        _updateProgress(downloadId, received, start);
-      }
-    } catch (e) {
-      debugPrint('Chunk $start-$end xətası: $e');
-    } finally {
-      await sink.close();
-    }
-  }
-
-  void _updateProgress(String downloadId, int received, int startOffset) {
-    final index = _downloads.indexWhere((d) => d.id == downloadId);
-    if (index != -1) {
-      final currentTotal = _downloads[index].downloadedSize + received;
-      final progress = _downloads[index].totalSize > 0
-          ? currentTotal / _downloads[index].totalSize
-          : 0.0;
-      _downloads[index] = _downloads[index].copyWith(
-        downloadedSize: currentTotal,
-        progress: progress.clamp(0.0, 1.0),
-      );
+    if (event.kind == WebviewDownloadEventKind.downloadStarted) {
+      final id = _newId();
+      _browserIds[source] = id;
+      _downloads.add(_model(id, event.url, source, size: size));
       _notify();
+      return;
     }
-  }
 
-  Future<void> _downloadSingleStream(TorrentModel download, String finalPath, HttpClient client) async {
-    final file = File(finalPath);
-    final sink = file.openWrite();
+    final id = _browserIds[source];
+    if (id == null) return;
 
+    if (event.kind == WebviewDownloadEventKind.downloadProgress) {
+      _update(id,
+          totalSize: size,
+          downloadedSize: event.bytesReceived,
+          progress: size > 0 ? (event.bytesReceived / size).clamp(0.0, 1.0) : 0.0);
+      return;
+    }
+
+    // Tamamlandı: faylı proqramın yükləmə qovluğuna köçür
+    _browserIds.remove(source);
+    var path = source;
+    var length = event.bytesReceived;
     try {
-      final request = await client.getUrl(Uri.parse(download.magnetLink));
-      request.followRedirects = true;
-      request.maxRedirects = 5;
-      final response = await request.close();
-
-      await for (final chunk in response) {
-        if (_pausedDownloads.contains(download.id)) {
-          await sink.close();
-          return;
-        }
-        sink.add(chunk);
-        final index = _downloads.indexWhere((d) => d.id == download.id);
-        if (index != -1) {
-          final newDownloaded = _downloads[index].downloadedSize + chunk.length;
-          _downloads[index] = _downloads[index].copyWith(
-            downloadedSize: newDownloaded,
-            progress: download.totalSize > 0 ? newDownloaded / download.totalSize : 0.0,
-          );
-          _notify();
-        }
+      length = await File(source).length();
+      Directory(_downloadPath).createSync(recursive: true);
+      final target = _freePath(_downloadPath, source.split('\\').last);
+      try {
+        await File(source).rename(target);
+      } on FileSystemException {
+        await File(source).copy(target); // başqa diskə
+        await File(source).delete();
       }
+      path = target;
     } catch (e) {
-      debugPrint('Single stream xətası: $e');
-    } finally {
-      await sink.close();
+      debugPrint('Fayl köçürülmədi: $e');
     }
 
-    _updateDownload(download.id, status: TorrentStatus.completed, progress: 1.0);
-  }
-
-  Future<void> _mergeChunks(String finalPath, List<String> chunkPaths) async {
-    final finalFile = File(finalPath);
-    final sink = finalFile.openWrite();
-    for (final path in chunkPaths) {
-      final chunkFile = File(path);
-      if (await chunkFile.exists()) {
-        await sink.addStream(chunkFile.openRead());
-      }
-    }
-    await sink.close();
-    for (final path in chunkPaths) {
-      final chunkFile = File(path);
-      if (await chunkFile.exists()) await chunkFile.delete();
-    }
+    final index = _downloads.indexWhere((d) => d.id == id);
+    if (index == -1) return;
+    _downloads[index] = _model(id, event.url, path,
+        addedAt: _downloads[index].addedAt, size: length, status: TorrentStatus.completed);
+    _notify();
   }
 
   void pauseDownload(String id) {
-    final index = _downloads.indexWhere((d) => d.id == id);
-    if (index != -1 && _downloads[index].status == TorrentStatus.downloading) {
-      _pausedDownloads.add(id);
-      _downloads[index] = _downloads[index].copyWith(
-        status: TorrentStatus.paused,
-        downloadSpeed: 0,
-      );
-      _notify();
-    }
+    final client = _clients.remove(id); // brauzer yükləmələrində client yoxdur
+    if (client == null) return;
+    client.close(force: true);
+    _update(id, status: TorrentStatus.paused);
   }
 
   void resumeDownload(String id) {
-    final index = _downloads.indexWhere((d) => d.id == id);
-    if (index != -1 && _downloads[index].status == TorrentStatus.paused) {
-      _pausedDownloads.remove(id);
-      _downloads[index] = _downloads[index].copyWith(
-        status: TorrentStatus.downloading,
-      );
-      _notify();
+    if (!_downloads.any((d) => d.id == id && d.status == TorrentStatus.paused)) return;
+    _update(id, status: TorrentStatus.downloading);
+    _start(id);
+  }
 
-      final download = _downloads[index];
-      _startHttpDownload(download, download.savePath);
+  Future<void> stopDownload(String id) async {
+    final index = _downloads.indexWhere((d) => d.id == id);
+    if (index == -1) return;
+    final d = _downloads.removeAt(index);
+    _clients.remove(id)?.close(force: true);
+    _browserIds.removeWhere((_, value) => value == id);
+    _notify();
+
+    await _tasks.remove(id);
+    _partCounts.remove(id);
+    try {
+      final temp = _tempDir(d);
+      if (temp.existsSync()) temp.deleteSync(recursive: true);
+    } catch (e) {
+      debugPrint('Müvəqqəti fayllar silinmədi: $e');
     }
   }
 
-  void stopDownload(String id) {
+  void _update(String id,
+      {int? totalSize, TorrentStatus? status, double? progress, int? downloadedSize}) {
     final index = _downloads.indexWhere((d) => d.id == id);
-    if (index != -1) {
-      _pausedDownloads.add(id);
-      final download = _downloads[index];
-
-      if (download.savePath.isNotEmpty) {
-        final file = File(download.savePath);
-        if (file.existsSync()) file.deleteSync();
-
-        final tempDir = Directory('${_downloadPath}\\temp_$id');
-        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
-      }
-
-      _downloads.removeAt(index);
-      _notify();
-    }
-  }
-
-  void _updateDownload(String id, {
-    int? totalSize,
-    TorrentStatus? status,
-    double? progress,
-    int? downloadedSize,
-  }) {
-    final index = _downloads.indexWhere((d) => d.id == id);
-    if (index != -1) {
-      _downloads[index] = _downloads[index].copyWith(
-        totalSize: totalSize,
-        status: status,
-        progress: progress,
-        downloadedSize: downloadedSize,
-      );
-      _notify();
-    }
+    if (index == -1) return;
+    _downloads[index] = _downloads[index].copyWith(
+      totalSize: totalSize,
+      status: status,
+      progress: progress,
+      downloadedSize: downloadedSize,
+    );
+    _notify();
   }
 
   void _notify() {
-    _controller.add(List.from(_downloads));
+    if (!_controller.isClosed) _controller.add(List.from(_downloads));
   }
 
   void dispose() {
-    for (final client in _activeClients.values) {
-      client.close();
+    for (final client in _clients.values) {
+      client.close(force: true);
     }
+    _clients.clear();
     _controller.close();
   }
 }
