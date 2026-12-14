@@ -1,10 +1,8 @@
 {
   "app_name": "Simsek Torrent",
-  "welcome": "Welcome",
-  "home": "Home",
   "downloads": "Downloads",
   "settings": "Settings",
-  "add_torrent": "Add Torrent",
+  "add_torrent": "Add Download",
   "no_downloads": "No active downloads",
   "downloading": "Downloading",
   "completed": "Completed",
@@ -17,8 +15,8 @@
   "save": "Save",
   "delete": "Delete",
   "search": "Search",
-  "magnet_link": "Magnet Link",
-  "torrent_file": "Torrent File",
+  "magnet_link": "Paste magnet link here...",
+  "torrent_file": "Select .torrent file",
   "download_path": "Download Path",
   "speed": "Speed",
   "size": "Size",
@@ -32,5 +30,11 @@
   "download_limit": "Download Limit",
   "http_downloads": "HTTP Downloads",
   "enable_http": "Enable HTTP Downloader",
-  "http_max_parts": "Max Parallel Parts"
+  "http_max_parts": "Max Parallel Parts",
+  "search_engine": "Search Engine",
+  "google": "Google",
+  "bing": "Bing",
+  "duckduckgo": "DuckDuckGo",
+  "yandex": "Yandex",
+  "baidu": "Baidu"
 }
