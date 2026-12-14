@@ -27,6 +27,7 @@ class TorrentService {
   Future<void> init() async {
     _session = lt.createSession();
     _pollTimer = Timer.periodic(const Duration(seconds: 1), (_) => _updateTorrents());
+    await _loadTorrents();
     _torrentsController.add(List.from(_torrents));
   }
 
@@ -45,7 +46,7 @@ class TorrentService {
 
     final fileName = filePath.split(Platform.pathSeparator).last;
 
-    _torrents.add(TorrentModel(
+    final torrent = TorrentModel(
       id: id,
       name: fileName,
       magnetLink: '',
@@ -55,8 +56,10 @@ class TorrentService {
       totalSize: 0,
       downloadedSize: 0,
       addedAt: DateTime.now(),
-    ));
+    );
 
+    _torrents.add(torrent);
+    await _saveTorrents();
     _updateTorrents();
   }
 
@@ -73,7 +76,7 @@ class TorrentService {
     final id = handle.id.toString();
     _handles[id] = handle;
 
-    _torrents.add(TorrentModel(
+    final torrent = TorrentModel(
       id: id,
       name: 'Yüklənir...',
       magnetLink: magnetLink,
@@ -83,8 +86,10 @@ class TorrentService {
       totalSize: 0,
       downloadedSize: 0,
       addedAt: DateTime.now(),
-    ));
+    );
 
+    _torrents.add(torrent);
+    await _saveTorrents();
     _updateTorrents();
   }
 
@@ -138,7 +143,39 @@ class TorrentService {
       _handles.remove(id);
     }
     _torrents.removeWhere((t) => t.id == id);
+    _saveTorrents();
     _updateTorrents();
+  }
+
+  Future<void> _saveTorrents() async {
+    final box = Hive.box('torrents_box');
+    final List<Map<String, dynamic>> data = _torrents.map((t) => {
+      'id': t.id,
+      'name': t.name,
+      'magnetLink': t.magnetLink,
+      'status': t.status.index,
+      'progress': t.progress,
+      'downloadSpeed': t.downloadSpeed,
+      'totalSize': t.totalSize,
+      'downloadedSize': t.downloadedSize,
+      'addedAt': t.addedAt.toIso8601String(),
+    }).toList();
+    await box.put('active_torrents', data);
+  }
+
+  Future<void> _loadTorrents() async {
+    final box = Hive.box('torrents_box');
+    final List<dynamic>? data = box.get('active_torrents') as List<dynamic>?;
+    if (data != null) {
+      for (final item in data) {
+        final Map<String, dynamic> json = Map<String, dynamic>.from(item as Map);
+        final torrent = TorrentModel.fromJson(json);
+        _torrents.add(torrent);
+        if (torrent.magnetLink.isNotEmpty) {
+          await addMagnet(torrent.magnetLink);
+        }
+      }
+    }
   }
 
   void dispose() {
