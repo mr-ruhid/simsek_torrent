@@ -15,13 +15,33 @@ class _BrowserScreenState extends State<BrowserScreen> {
   final _urlController = TextEditingController();
   bool _isLoading = false;
   String _currentUrl = '';
+
   String _searchEngine = 'google';
+  String _homepage = 'google';
+  bool _blockPopups = true;
 
   @override
   void initState() {
     super.initState();
-    _searchEngine = Hive.box('settings_box').get('search_engine', defaultValue: 'google') as String;
+    _loadSettings();
     _initWebView();
+  }
+
+  void _loadSettings() {
+    final box = Hive.box('settings_box');
+    _searchEngine = box.get('search_engine', defaultValue: 'google') as String;
+    _homepage = box.get('homepage', defaultValue: 'google') as String;
+    _blockPopups = box.get('block_popups', defaultValue: true) as bool;
+  }
+
+  String _getHomepageUrl() {
+    switch (_homepage) {
+      case 'bing': return 'https://www.bing.com';
+      case 'duckduckgo': return 'https://duckduckgo.com';
+      case 'yandex': return 'https://yandex.com';
+      case 'baidu': return 'https://www.baidu.com';
+      default: return 'https://www.google.com';
+    }
   }
 
   Future<void> _initWebView() async {
@@ -29,8 +49,18 @@ class _BrowserScreenState extends State<BrowserScreen> {
       await _webviewController.initialize();
       await _webviewController.setBackgroundColor(Colors.transparent);
 
-      await _webviewController.loadUrl('https://www.google.com');
+      // Pop-up bloklama məntiqi
+      if (_blockPopups) {
+        _webviewController.newWindowRequested.listen((event) {
+          // Yeni pəncərə açılma sorğusunu ləğv et
+          event.deferral.complete();
+        });
+      }
 
+      // Ana səhifəni yüklə
+      await _webviewController.loadUrl(_getHomepageUrl());
+
+      // URL dəyişikliklərini izlə
       _webviewController.url.listen((url) {
         if (mounted) {
           setState(() {
@@ -40,6 +70,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
         }
       });
 
+      // Yükləmə statusunu izlə
       _webviewController.loadingState.listen((state) {
         if (mounted) {
           setState(() {
@@ -48,7 +79,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
         }
       });
     } catch (e) {
-      print('WebView xətası: $e');
+      debugPrint('WebView xətası: $e');
     }
   }
 
@@ -98,6 +129,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
   Widget build(BuildContext context) {
     return Column(
       children: [
+        // URL Bar və Navigasiya
         Container(
           padding: const EdgeInsets.all(12),
           color: AppColors.bgSurface,
@@ -148,6 +180,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
             ],
           ),
         ),
+
+        // WebView Sahəsi
         Expanded(
           child: Stack(
             children: [
