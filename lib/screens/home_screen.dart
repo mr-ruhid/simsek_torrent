@@ -9,6 +9,7 @@ import '../services/torrent_service.dart';
 import '../models/torrent_model.dart';
 import '../widgets/torrent_card.dart';
 import '../widgets/custom_title_bar.dart';
+import '../screens/settings_screen.dart';
 import '../theme/app_theme.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -79,7 +80,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   _selectedIndex == 0
                       ? _buildDownloadsView()
-                      : _buildSettingsView(),
+                      : const SettingsScreen(),
                   if (_isDragging) _buildDragOverlay(),
                 ],
               ),
@@ -87,12 +88,12 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: _selectedIndex == 0 ? FloatingActionButton(
         onPressed: () => _openMagnetDialog(context),
         backgroundColor: AppColors.accentGold,
         foregroundColor: Colors.black,
         child: const Icon(Icons.add),
-      ),
+      ) : null,
     );
   }
 
@@ -116,17 +117,11 @@ class _HomeScreenState extends State<HomeScreen> {
               onPause: () => _torrentService.pauseTorrent(torrent.id),
               onResume: () => _torrentService.resumeTorrent(torrent.id),
               onDelete: () => _torrentService.removeTorrent(torrent.id),
-              onOpenFolder: () => _openTorrentFolder(torrent),
+              onOpenFolder: () => _openTorrentFolder(),
             );
           },
         );
       },
-    );
-  }
-
-  Widget _buildSettingsView() {
-    return Center(
-      child: Text('settings'.tr(), style: Theme.of(context).textTheme.titleLarge),
     );
   }
 
@@ -168,8 +163,10 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _openTorrentFolder(TorrentModel torrent) {
-    final savePath = '${Platform.environment['USERPROFILE']}\\Downloads\\SimsekTorrent';
+  void _openTorrentFolder() {
+    final box = Hive.box('settings_box');
+    final homeDir = 'C:\\Users\\${Platform.environment['USERNAME']}';
+    final savePath = box.get('download_path', defaultValue: '$homeDir\\Downloads\\SimsekTorrent') as String;
     Process.run('explorer.exe', [savePath]);
   }
 }

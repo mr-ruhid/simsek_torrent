@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:libtorrent_dart/libtorrent_dart.dart' as lt;
 import '../models/torrent_model.dart';
 
@@ -17,6 +18,12 @@ class TorrentService {
 
   Stream<List<TorrentModel>> get torrentsStream => _torrentsController.stream;
 
+  String get _downloadPath {
+    final box = Hive.box('settings_box');
+    final homeDir = 'C:\\Users\\${Platform.environment['USERNAME']}';
+    return box.get('download_path', defaultValue: '$homeDir\\Downloads\\SimsekTorrent') as String;
+  }
+
   Future<void> init() async {
     _session = lt.createSession();
     _pollTimer = Timer.periodic(const Duration(seconds: 1), (_) => _updateTorrents());
@@ -26,12 +33,11 @@ class TorrentService {
   Future<void> addTorrentFile(String filePath) async {
     if (_session == null) return;
 
-    final savePath = '${Platform.environment['USERPROFILE']}\\Downloads\\SimsekTorrent';
-    Directory(savePath).createSync(recursive: true);
+    Directory(_downloadPath).createSync(recursive: true);
 
     final handle = _session!.addTorrentFile(
       torrentPath: filePath,
-      savePath: savePath,
+      savePath: _downloadPath,
     );
 
     final id = handle.id.toString();
@@ -57,12 +63,11 @@ class TorrentService {
   Future<void> addMagnet(String magnetLink) async {
     if (_session == null) return;
 
-    final savePath = '${Platform.environment['USERPROFILE']}\\Downloads\\SimsekTorrent';
-    Directory(savePath).createSync(recursive: true);
+    Directory(_downloadPath).createSync(recursive: true);
 
     final handle = _session!.addMagnet(
       magnetUri: magnetLink,
-      savePath: savePath,
+      savePath: _downloadPath,
     );
 
     final id = handle.id.toString();
