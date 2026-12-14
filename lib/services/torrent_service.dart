@@ -42,19 +42,9 @@ class TorrentService {
 
   Future<void> init() async {
     _session = lt.createSession();
-    _applyGlobalLimits();
     _pollTimer = Timer.periodic(const Duration(seconds: 1), (_) => _updateTorrents());
     await _loadTorrents();
     _torrentsController.add(List.from(_torrents));
-  }
-
-  void _applyGlobalLimits() {
-    if (_session == null) return;
-    // Qlobal sürət limitləri (KB/s -> bytes/s)
-    final upLimit = _uploadLimit > 0 ? _uploadLimit * 1024 : -1;
-    final downLimit = _downloadLimit > 0 ? _downloadLimit * 1024 : -1;
-    _session!.setUploadLimit(upLimit);
-    _session!.setDownloadLimit(downLimit);
   }
 
   Future<void> addTorrentFile(String filePath) async {
