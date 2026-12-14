@@ -85,27 +85,38 @@ class _TorrentCardState extends State<TorrentCard> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Text(
-                          '${_formatBytes(widget.torrent.downloadedSize)} / ${_formatBytes(widget.torrent.totalSize)}',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                        const SizedBox(width: 12),
-                        Container(width: 3, height: 3, decoration: const BoxDecoration(color: AppColors.textSecondary, shape: BoxShape.circle)),
-                        const SizedBox(width: 12),
-                        Text(
-                          '${_formatBytes(widget.torrent.downloadSpeed)}/s',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                        const SizedBox(width: 12),
-                        Container(width: 3, height: 3, decoration: const BoxDecoration(color: AppColors.textSecondary, shape: BoxShape.circle)),
-                        const SizedBox(width: 12),
-                        Text(
-                          isCompleted ? 'completed'.tr() : 'downloading'.tr(),
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ],
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              '${_formatBytes(widget.torrent.downloadedSize)} / ${_formatBytes(widget.torrent.totalSize)}',
+                              style: theme.textTheme.bodySmall,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Container(width: 3, height: 3, decoration: const BoxDecoration(color: AppColors.textSecondary, shape: BoxShape.circle)),
+                          const SizedBox(width: 12),
+                          Flexible(
+                            child: Text(
+                              '${_formatBytes(widget.torrent.downloadSpeed)}/s',
+                              style: theme.textTheme.bodySmall,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Container(width: 3, height: 3, decoration: const BoxDecoration(color: AppColors.textSecondary, shape: BoxShape.circle)),
+                          const SizedBox(width: 12),
+                          Flexible(
+                            child: Text(
+                              isCompleted ? 'completed'.tr() : 'downloading'.tr(),
+                              style: theme.textTheme.bodySmall,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
