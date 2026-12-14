@@ -364,7 +364,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
             color: AppColors.accentGold,
             backgroundColor: AppColors.bgSurface,
           ),
-        const Expanded(
+        // Xətanın olduğu yer: 'const' açar sözü silindi
+        Expanded(
           child: Webview(_webviewController),
         ),
       ],
