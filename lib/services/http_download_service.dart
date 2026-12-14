@@ -9,6 +9,8 @@ class HttpDownloadService {
   HttpDownloadService._internal();
 
   final List<TorrentModel> _downloads = [];
+  final Map<String, HttpClient> _activeClients = {};
+  final Set<String> _pausedDownloads = {};
   final StreamController<List<TorrentModel>> _controller =
   StreamController<List<TorrentModel>>.broadcast();
 
@@ -34,13 +36,15 @@ class HttpDownloadService {
     final download = TorrentModel(
       id: id,
       name: fileName,
-      magnetLink: url, // URL-ni burada saxlayırıq
+      magnetLink: url,
       status: TorrentStatus.downloading,
       progress: 0.0,
       downloadSpeed: 0,
       totalSize: 0,
       downloadedSize: 0,
       addedAt: DateTime.now(),
+      type: DownloadType.http,
+      savePath: finalPath,
     );
 
     _downloads.add(download);
@@ -51,21 +55,17 @@ class HttpDownloadService {
 
   Future<void> _startHttpDownload(TorrentModel download, String finalPath) async {
     final client = HttpClient();
+    _activeClients[download.id] = client;
+
     try {
-      // 1. Faylın ölçüsünü öyrən (HEAD request)
       final headRequest = await client.openUrl('HEAD', Uri.parse(download.magnetLink));
       final headResponse = await headRequest.close();
 
       if (headResponse.statusCode != 200) throw Exception('Server xətası');
 
       final totalSize = headResponse.contentLength;
-      final index = _downloads.indexWhere((d) => d.id == download.id);
-      if (index != -1) {
-        _downloads[index] = _downloads[index].copyWith(totalSize: totalSize);
-        _notify();
-      }
+      _updateDownload(download.id, totalSize: totalSize);
 
-      // 2. Parçalı yükləmə və ya tək axın
       if (totalSize > 0 && headResponse.headers.value(HttpHeaders.acceptRangesHeader) == 'bytes') {
         await _downloadInChunks(download, finalPath, totalSize, client);
       } else {
@@ -73,12 +73,11 @@ class HttpDownloadService {
       }
 
     } catch (e) {
-      final index = _downloads.indexWhere((d) => d.id == download.id);
-      if (index != -1) {
-        _downloads[index] = _downloads[index].copyWith(status: TorrentStatus.error);
-        _notify();
+      if (!_pausedDownloads.contains(download.id)) {
+        _updateDownload(download.id, status: TorrentStatus.error);
       }
     } finally {
+      _activeClients.remove(download.id);
       client.close();
     }
   }
@@ -86,7 +85,7 @@ class HttpDownloadService {
   Future<void> _downloadInChunks(TorrentModel download, String finalPath, int totalSize, HttpClient client) async {
     final parts = _maxParts;
     final chunkSize = totalSize ~/ parts;
-    final tempDir = Directory('${_downloadPath}\\temp_$download.id');
+    final tempDir = Directory('${_downloadPath}\\temp_${download.id}');
     tempDir.createSync();
 
     final futures = <Future>[];
@@ -102,18 +101,17 @@ class HttpDownloadService {
     }
 
     await Future.wait(futures);
+
+    if (_pausedDownloads.contains(download.id)) return;
+
     await _mergeChunks(finalPath, chunkPaths);
     tempDir.deleteSync(recursive: true);
 
-    final index = _downloads.indexWhere((d) => d.id == download.id);
-    if (index != -1) {
-      _downloads[index] = _downloads[index].copyWith(
-        status: TorrentStatus.completed,
-        progress: 1.0,
-        downloadedSize: totalSize,
-      );
-      _notify();
-    }
+    _updateDownload(download.id,
+      status: TorrentStatus.completed,
+      progress: 1.0,
+      downloadedSize: totalSize,
+    );
   }
 
   Future<void> _downloadRange(String url, String path, int start, int end, HttpClient client, int totalParts, String downloadId) async {
@@ -126,19 +124,24 @@ class HttpDownloadService {
 
     int received = 0;
     await for (final chunk in response) {
+      if (_pausedDownloads.contains(downloadId)) {
+        await sink.close();
+        return;
+      }
       sink.add(chunk);
       received += chunk.length;
-      _updateProgress(downloadId, totalParts, received, start);
+      _updateProgress(downloadId, received, start);
     }
     await sink.close();
   }
 
-  void _updateProgress(String downloadId, int totalParts, int received, int startOffset) {
+  void _updateProgress(String downloadId, int received, int startOffset) {
     final index = _downloads.indexWhere((d) => d.id == downloadId);
     if (index != -1) {
-      // Sadələşdirilmiş progress hesablaması
       final currentTotal = _downloads[index].downloadedSize + received;
-      final progress = currentTotal / _downloads[index].totalSize;
+      final progress = _downloads[index].totalSize > 0
+          ? currentTotal / _downloads[index].totalSize
+          : 0.0;
       _downloads[index] = _downloads[index].copyWith(
         downloadedSize: currentTotal,
         progress: progress.clamp(0.0, 1.0),
@@ -154,6 +157,10 @@ class HttpDownloadService {
     final response = await request.close();
 
     await for (final chunk in response) {
+      if (_pausedDownloads.contains(download.id)) {
+        await sink.close();
+        return;
+      }
       sink.add(chunk);
       final index = _downloads.indexWhere((d) => d.id == download.id);
       if (index != -1) {
@@ -167,11 +174,7 @@ class HttpDownloadService {
     }
     await sink.close();
 
-    final index = _downloads.indexWhere((d) => d.id == download.id);
-    if (index != -1) {
-      _downloads[index] = _downloads[index].copyWith(status: TorrentStatus.completed, progress: 1.0);
-      _notify();
-    }
+    _updateDownload(download.id, status: TorrentStatus.completed, progress: 1.0);
   }
 
   Future<void> _mergeChunks(String finalPath, List<String> chunkPaths) async {
@@ -181,10 +184,80 @@ class HttpDownloadService {
       final chunkFile = File(path);
       if (await chunkFile.exists()) {
         await sink.addStream(chunkFile.openRead());
-        await chunkFile.delete();
       }
     }
     await sink.close();
+    for (final path in chunkPaths) {
+      final chunkFile = File(path);
+      if (await chunkFile.exists()) await chunkFile.delete();
+    }
+  }
+
+  // === İDARƏETMƏ METODLARI ===
+
+  void pauseDownload(String id) {
+    final index = _downloads.indexWhere((d) => d.id == id);
+    if (index != -1 && _downloads[index].status == TorrentStatus.downloading) {
+      _pausedDownloads.add(id);
+      _downloads[index] = _downloads[index].copyWith(
+        status: TorrentStatus.paused,
+        downloadSpeed: 0,
+      );
+      _notify();
+    }
+  }
+
+  void resumeDownload(String id) {
+    final index = _downloads.indexWhere((d) => d.id == id);
+    if (index != -1 && _downloads[index].status == TorrentStatus.paused) {
+      _pausedDownloads.remove(id);
+      _downloads[index] = _downloads[index].copyWith(
+        status: TorrentStatus.downloading,
+      );
+      _notify();
+
+      // Yenidən yükləməni başlat
+      final download = _downloads[index];
+      _startHttpDownload(download, download.savePath);
+    }
+  }
+
+  void stopDownload(String id) {
+    final index = _downloads.indexWhere((d) => d.id == id);
+    if (index != -1) {
+      _pausedDownloads.add(id); // Dayandır
+      final download = _downloads[index];
+
+      // Faylları sil
+      if (download.savePath.isNotEmpty) {
+        final file = File(download.savePath);
+        if (file.existsSync()) file.deleteSync();
+
+        final tempDir = Directory('${_downloadPath}\\temp_$id');
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      }
+
+      _downloads.removeAt(index);
+      _notify();
+    }
+  }
+
+  void _updateDownload(String id, {
+    int? totalSize,
+    TorrentStatus? status,
+    double? progress,
+    int? downloadedSize,
+  }) {
+    final index = _downloads.indexWhere((d) => d.id == id);
+    if (index != -1) {
+      _downloads[index] = _downloads[index].copyWith(
+        totalSize: totalSize,
+        status: status,
+        progress: progress,
+        downloadedSize: downloadedSize,
+      );
+      _notify();
+    }
   }
 
   void _notify() {
@@ -192,6 +265,9 @@ class HttpDownloadService {
   }
 
   void dispose() {
+    for (final client in _activeClients.values) {
+      client.close();
+    }
     _controller.close();
   }
 }
