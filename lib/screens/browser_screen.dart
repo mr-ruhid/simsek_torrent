@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:webview_windows/webview_windows.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -17,6 +18,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
   final _urlController = TextEditingController();
   String _currentUrl = '';
   bool _isLoading = false;
+  bool _isCheckingLink = false;
 
   String _searchEngine = 'google';
   String _homepage = 'google';
@@ -68,56 +70,44 @@ class _BrowserScreenState extends State<BrowserScreen> {
         debugPrint('setPopupWindowPolicy dəstəklənmir: $e');
       }
 
-      // Daha ağıllı JavaScript: Həm uzantıya, həm də 'download' atributuna baxır
-      final extList = _downloadableExtensions.map((e) => "'$e'").join(',');
+      // BÜTÜN link kliklərini intercept edən JavaScript
       await _webviewController.addScriptToExecuteOnDocumentCreated('''
         document.addEventListener('click', function(e) {
           const link = e.target.closest('a');
-          if (link && link.href) {
-            const href = link.href.toLowerCase();
-            const extensions = [$extList];
-            let isDownload = false;
+          if (link && link.href && link.href.startsWith('http')) {
+            e.preventDefault();
+            e.stopPropagation();
             
-            // 1. Yoxla: Linkin özündə 'download' atributu var mı? (Ən vacib hissə)
+            let fileName = '';
             if (link.hasAttribute('download')) {
-              isDownload = true;
+              fileName = link.getAttribute('download');
             }
             
-            // 2. Yoxla: URL fayl uzantısı ilə bitir mi?
-            if (!isDownload) {
-              for (const ext of extensions) {
-                if (href.endsWith(ext) || href.includes(ext + '?') || href.includes(ext + '&')) {
-                  isDownload = true;
-                  break;
-                }
-              }
-            }
-
-            // Əgər fayldırsa, Flutter-ə xəbər ver və brauzerin özünü dayandır
-            if (isDownload) {
-              e.preventDefault();
-              e.stopPropagation();
-              
-              // Fayl adını 'download' atributundan və ya URL-dən al
-              let fileName = link.getAttribute('download') || link.href.split('/').pop();
-              
-              window.chrome.webview.postMessage(JSON.stringify({
-                type: 'download',
-                url: link.href,
-                fileName: fileName.split('?')[0]
-              }));
-              return false;
-            }
+            window.chrome.webview.postMessage(JSON.stringify({
+              type: 'linkClicked',
+              url: link.href,
+              fileName: fileName
+            }));
+            return false;
           }
         }, true);
       ''');
 
       // WebMessage dinləyicisi
-      _webviewController.webMessage.listen((message) {
-        if (message is Map && message['type'] == 'download') {
-          final url = message['url'] as String;
-          final fileName = message['fileName'] as String? ?? url.split('/').last;
-          _handleDownload(url, 0, fileName);
+      _webviewController.webMessage.listen((message) async {
+        if (message is Map) {
+          final type = message['type'] as String?;
+
+          if (type == 'download') {
+            final url = message['url'] as String;
+            final fileName = message['fileName'] as String? ?? url.split('/').last;
+            _handleDownload(url, 0, fileName);
+          }
+          else if (type == 'linkClicked') {
+            final url = message['url'] as String;
+            final fileName = message['fileName'] as String? ?? '';
+            await _checkIfFile(url, fileName);
+          }
         }
       });
 
@@ -144,6 +134,98 @@ class _BrowserScreenState extends State<BrowserScreen> {
     }
   }
 
+  // HEAD request ilə serverin cavabını yoxla
+  Future<void> _checkIfFile(String url, String suggestedFileName) async {
+    if (_isCheckingLink) return;
+    _isCheckingLink = true;
+
+    try {
+      final client = HttpClient();
+      final request = await client.openUrl('HEAD', Uri.parse(url));
+      request.followRedirects = true;
+      request.maxRedirects = 5;
+
+      final response = await request.close();
+
+      final contentDisposition = response.headers.value(HttpHeaders.contentDispositionHeader);
+      final contentType = response.headers.value(HttpHeaders.contentTypeHeader);
+      final contentLength = response.contentLength;
+
+      debugPrint('HEAD Response: $contentDisposition | $contentType | $contentLength');
+
+      bool isFile = false;
+      String fileName = suggestedFileName;
+
+      // 1. Content-Disposition: attachment varsa → fayldır
+      if (contentDisposition != null && contentDisposition.toLowerCase().contains('attachment')) {
+        isFile = true;
+        // Fayl adını Content-Disposition-dan çıxar
+        final filenameMatch = RegExp(r'filename\*?=(?:UTF-8\'\')?["\']?([^"\';]+)', caseSensitive: false).firstMatch(contentDisposition);
+        if (filenameMatch != null) {
+          fileName = Uri.decodeComponent(filenameMatch.group(1) ?? '');
+        }
+      }
+
+      // 2. Content-Type fayl tipidirsə (html/text deyilsə) → fayldır
+      if (!isFile && contentType != null) {
+        final lowerType = contentType.toLowerCase();
+        if (!lowerType.contains('text/html') &&
+            !lowerType.contains('text/plain') &&
+            !lowerType.contains('application/json') &&
+            !lowerType.contains('application/xml') &&
+            !lowerType.contains('text/javascript')) {
+          isFile = true;
+          if (fileName.isEmpty) {
+            fileName = url.split('/').last.split('?').first;
+          }
+        }
+      }
+
+      // 3. URL fayl uzantısı ilə bitirsə → fayldır
+      if (!isFile) {
+        final lowerUrl = url.toLowerCase();
+        for (final ext in _downloadableExtensions) {
+          if (lowerUrl.endsWith(ext) || lowerUrl.contains('$ext?')) {
+            isFile = true;
+            if (fileName.isEmpty) {
+              fileName = url.split('/').last.split('?').first;
+            }
+            break;
+          }
+        }
+      }
+
+      // 4. Content-Length çox böyükdürsə (>1MB) və HTML deyilsə → fayl ola bilər
+      if (!isFile && contentLength > 1048576 && contentType != null && !contentType.contains('text/html')) {
+        isFile = true;
+        if (fileName.isEmpty) {
+          fileName = url.split('/').last.split('?').first;
+        }
+      }
+
+      client.close();
+
+      if (isFile) {
+        if (mounted) {
+          _handleDownload(url, contentLength > 0 ? contentLength : 0, fileName);
+        }
+      } else {
+        // Fayl deyilsə, brauzeri həmin URL-ə yönləndir
+        if (mounted) {
+          _webviewController.loadUrl(url);
+        }
+      }
+    } catch (e) {
+      debugPrint('HEAD request xətası: $e');
+      // Xəta olduqda, brauzeri yönləndir
+      if (mounted) {
+        _webviewController.loadUrl(url);
+      }
+    } finally {
+      _isCheckingLink = false;
+    }
+  }
+
   void _handleDownload(String url, int totalBytes, String? fileName) {
     if (!mounted) return;
 
@@ -166,13 +248,13 @@ class _BrowserScreenState extends State<BrowserScreen> {
     final extList = _downloadableExtensions.map((e) => "'$e'").join(',');
     final script = '''
       (function() {
-        const links = document.querySelectorAll('a[href], source[src], video source, audio source');
+        const links = document.querySelectorAll('a[href]');
         const results = [];
         const extensions = [$extList];
         const seen = new Set();
         
         links.forEach(el => {
-          const href = el.href || el.src || '';
+          const href = el.href || '';
           if (!href) return;
           const lower = href.toLowerCase();
           for (const ext of extensions) {
@@ -250,9 +332,9 @@ class _BrowserScreenState extends State<BrowserScreen> {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 11),
                 ),
-                onTap: () {
+                onTap: () async {
                   Navigator.pop(ctx);
-                  _handleDownload(url, 0, text);
+                  await _checkIfFile(url, text);
                 },
               );
             },
