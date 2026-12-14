@@ -284,7 +284,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
     return Column(
       children: [
         Container(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           color: AppColors.bgSurface,
           child: Row(
             children: [
@@ -293,38 +293,42 @@ class _BrowserScreenState extends State<BrowserScreen> {
                 color: AppColors.textSecondary,
                 onPressed: () => _webviewController.goBack(),
                 tooltip: 'Geri',
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                padding: EdgeInsets.zero,
               ),
               IconButton(
                 icon: const Icon(Icons.arrow_forward, size: 20),
                 color: AppColors.textSecondary,
                 onPressed: () => _webviewController.goForward(),
                 tooltip: 'İrəli',
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                padding: EdgeInsets.zero,
               ),
               IconButton(
                 icon: const Icon(Icons.refresh, size: 20),
                 color: AppColors.textSecondary,
                 onPressed: () => _webviewController.reload(),
                 tooltip: 'Yenilə',
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                padding: EdgeInsets.zero,
               ),
-              // YENİ: Ana Səhifə düyməsi
               IconButton(
                 icon: const Icon(Icons.home, size: 20),
                 color: AppColors.textSecondary,
                 onPressed: () => _webviewController.loadUrl(_getHomepageUrl()),
                 tooltip: 'Ana Səhifə',
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                padding: EdgeInsets.zero,
+              ),
+              IconButton(
+                icon: const Icon(Icons.find_in_page, size: 20),
+                color: AppColors.accentGold,
+                onPressed: _scanPageForFiles,
+                tooltip: 'Faylları Tap',
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                padding: EdgeInsets.zero,
               ),
               const SizedBox(width: 8),
-              FilledButton.icon(
-                icon: const Icon(Icons.find_in_page, size: 18),
-                label: const Text('Faylları Tap'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.accentGold,
-                  foregroundColor: Colors.black,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                ),
-                onPressed: _scanPageForFiles,
-              ),
-              const SizedBox(width: 12),
               Expanded(
                 child: TextField(
                   controller: _urlController,
@@ -345,7 +349,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
                       borderRadius: BorderRadius.circular(8),
                       borderSide: BorderSide(color: AppColors.accentGold),
                     ),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     isDense: true,
                   ),
                   onSubmitted: _handleUrlSubmission,
@@ -355,12 +359,12 @@ class _BrowserScreenState extends State<BrowserScreen> {
           ),
         ),
         if (_isLoading)
-          LinearProgressIndicator(
+          const LinearProgressIndicator(
             minHeight: 2,
             color: AppColors.accentGold,
             backgroundColor: AppColors.bgSurface,
           ),
-        Expanded(
+        const Expanded(
           child: Webview(_webviewController),
         ),
       ],
