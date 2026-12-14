@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:io';
-import 'package:libtorrent_dart/libtorrent_dart.dart' hide TorrentStatus;
+import 'package:libtorrent_dart/libtorrent_dart.dart' as lt;
 import '../models/torrent_model.dart';
 
 class TorrentService {
@@ -8,8 +8,8 @@ class TorrentService {
   factory TorrentService() => _instance;
   TorrentService._internal();
 
-  Session? _session;
-  final Map<String, TorrentHandle> _handles = {};
+  lt.Session? _session;
+  final Map<String, lt.TorrentHandle> _handles = {};
   final List<TorrentModel> _torrents = [];
   final StreamController<List<TorrentModel>> _torrentsController =
   StreamController<List<TorrentModel>>.broadcast();
@@ -18,7 +18,7 @@ class TorrentService {
   Stream<List<TorrentModel>> get torrentsStream => _torrentsController.stream;
 
   Future<void> init() async {
-    _session = createSession();
+    _session = lt.createSession();
     _pollTimer = Timer.periodic(const Duration(seconds: 1), (_) => _updateTorrents());
     _torrentsController.add(List.from(_torrents));
   }
@@ -104,7 +104,6 @@ class TorrentService {
           totalSize: status.totalWanted,
           downloadedSize: status.totalDone,
           status: newStatus,
-          name: status.name ?? _torrents[i].name,
         );
       }
     }
