@@ -5,8 +5,10 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:rxdart/rxdart.dart';
 
 import '../services/torrent_service.dart';
+import '../services/http_download_service.dart';
 import '../models/torrent_model.dart';
 import '../widgets/torrent_card.dart';
 import '../widgets/custom_title_bar.dart';
@@ -24,6 +26,7 @@ class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
   bool _isDragging = false;
   final TorrentService _torrentService = TorrentService();
+  final HttpDownloadService _httpService = HttpDownloadService();
 
   final List<_NavDestination> _destinations = const [
     _NavDestination(Icons.download_outlined, 'downloads'),
@@ -39,7 +42,21 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _torrentService.dispose();
+    _httpService.dispose();
     super.dispose();
+  }
+
+  // Hər iki servisin siyahısını birləşdirir və tarixə görə sıralayır
+  Stream<List<TorrentModel>> get _combinedDownloadsStream {
+    return Rx.combineLatest2(
+      _torrentService.torrentsStream,
+      _httpService.downloadsStream,
+          (List<TorrentModel> torrents, List<TorrentModel> httpDownloads) {
+        final combined = [...torrents, ...httpDownloads];
+        combined.sort((a, b) => b.addedAt.compareTo(a.addedAt));
+        return combined;
+      },
+    );
   }
 
   @override
@@ -90,7 +107,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
       floatingActionButton: _selectedIndex == 0 ? FloatingActionButton(
-        onPressed: () => _openMagnetDialog(context),
+        onPressed: () => _openAddDialog(context),
         backgroundColor: AppColors.accentGold,
         foregroundColor: Colors.black,
         child: const Icon(Icons.add),
@@ -100,11 +117,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildDownloadsView() {
     return StreamBuilder<List<TorrentModel>>(
-      stream: _torrentService.torrentsStream,
+      stream: _combinedDownloadsStream,
       builder: (context, snapshot) {
         if (!snapshot.hasData || snapshot.data!.isEmpty) {
           return EmptyDownloadsView(
-            onAddMagnet: () => _openMagnetDialog(context),
+            onAdd: () => _openAddDialog(context),
             onPickFile: _pickTorrentFile,
           );
         }
@@ -112,12 +129,22 @@ class _HomeScreenState extends State<HomeScreen> {
           padding: const EdgeInsets.symmetric(vertical: 16),
           itemCount: snapshot.data!.length,
           itemBuilder: (context, index) {
-            final torrent = snapshot.data![index];
+            final download = snapshot.data![index];
+            final isTorrent = download.magnetLink.startsWith('magnet:') || download.magnetLink.isEmpty;
+
             return TorrentCard(
-              torrent: torrent,
-              onPause: () => _torrentService.pauseTorrent(torrent.id),
-              onResume: () => _torrentService.resumeTorrent(torrent.id),
-              onDelete: () => _torrentService.removeTorrent(torrent.id),
+              torrent: download,
+              onPause: () {
+                if (isTorrent) _torrentService.pauseTorrent(download.id);
+              },
+              onResume: () {
+                if (isTorrent) _torrentService.resumeTorrent(download.id);
+              },
+              onDelete: () {
+                if (isTorrent) {
+                  _torrentService.removeTorrent(download.id);
+                }
+              },
               onOpenFolder: () => _openTorrentFolder(),
             );
           },
@@ -144,8 +171,16 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _openMagnetDialog(BuildContext context) {
-    showDialog(context: context, builder: (_) => AddMagnetDialog(onAdd: _torrentService.addMagnet));
+  void _openAddDialog(BuildContext context) {
+    showDialog(context: context, builder: (_) => AddDownloadDialog(
+      onAddLink: (link) {
+        if (link.startsWith('magnet:')) {
+          _torrentService.addMagnet(link);
+        } else if (link.startsWith('http://') || link.startsWith('https://')) {
+          _httpService.addUrl(link);
+        }
+      },
+    ));
   }
 
   Future<void> _pickTorrentFile() async {
@@ -179,12 +214,12 @@ class _NavDestination {
 }
 
 class EmptyDownloadsView extends StatelessWidget {
-  final VoidCallback onAddMagnet;
+  final VoidCallback onAdd;
   final VoidCallback onPickFile;
 
   const EmptyDownloadsView({
     super.key,
-    required this.onAddMagnet,
+    required this.onAdd,
     required this.onPickFile,
   });
 
@@ -206,7 +241,7 @@ class EmptyDownloadsView extends StatelessWidget {
               FilledButton.icon(
                 icon: const Icon(Icons.add_link, size: 18),
                 label: Text('add_torrent'.tr()),
-                onPressed: onAddMagnet,
+                onPressed: onAdd,
               ),
               const SizedBox(width: 12),
               OutlinedButton.icon(
@@ -222,15 +257,15 @@ class EmptyDownloadsView extends StatelessWidget {
   }
 }
 
-class AddMagnetDialog extends StatefulWidget {
-  final Function(String) onAdd;
-  const AddMagnetDialog({super.key, required this.onAdd});
+class AddDownloadDialog extends StatefulWidget {
+  final Function(String) onAddLink;
+  const AddDownloadDialog({super.key, required this.onAddLink});
 
   @override
-  State<AddMagnetDialog> createState() => _AddMagnetDialogState();
+  State<AddDownloadDialog> createState() => _AddDownloadDialogState();
 }
 
-class _AddMagnetDialogState extends State<AddMagnetDialog> {
+class _AddDownloadDialogState extends State<AddDownloadDialog> {
   final _controller = TextEditingController();
 
   @override
@@ -249,7 +284,10 @@ class _AddMagnetDialogState extends State<AddMagnetDialog> {
           controller: _controller,
           autofocus: true,
           maxLines: 4,
-          decoration: InputDecoration(hintText: 'magnet_link'.tr()),
+          decoration: InputDecoration(
+            hintText: 'magnet_link'.tr(),
+            helperText: 'Magnet, HTTP və ya HTTPS linkini daxil edin',
+          ),
         ),
       ),
       actions: [
@@ -257,7 +295,7 @@ class _AddMagnetDialogState extends State<AddMagnetDialog> {
         FilledButton(
           onPressed: () {
             if (_controller.text.trim().isNotEmpty) {
-              widget.onAdd(_controller.text.trim());
+              widget.onAddLink(_controller.text.trim());
               Navigator.pop(context);
             }
           },
