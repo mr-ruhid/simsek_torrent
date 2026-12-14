@@ -1,3 +1,10 @@
+enum TorrentStatus {
+  downloading,
+  paused,
+  completed,
+  error,
+}
+
 class TorrentModel {
   final String id;
   final String name;
@@ -44,6 +51,28 @@ class TorrentModel {
       addedAt: addedAt ?? this.addedAt,
     );
   }
-}
 
-enum TorrentStatus { paused, downloading, completed, error }
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'magnetLink': magnetLink,
+    'status': status.index,
+    'progress': progress,
+    'downloadSpeed': downloadSpeed,
+    'totalSize': totalSize,
+    'downloadedSize': downloadedSize,
+    'addedAt': addedAt.toIso8601String(),
+  };
+
+  factory TorrentModel.fromJson(Map<String, dynamic> json) => TorrentModel(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    magnetLink: json['magnetLink'] as String,
+    status: TorrentStatus.values[json['status'] as int],
+    progress: (json['progress'] as num).toDouble(),
+    downloadSpeed: json['downloadSpeed'] as int,
+    totalSize: json['totalSize'] as int,
+    downloadedSize: json['downloadedSize'] as int,
+    addedAt: DateTime.parse(json['addedAt'] as String),
+  );
+}
