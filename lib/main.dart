@@ -31,7 +31,7 @@ Future<void> main() async {
     await windowManager.focus();
     await Future.delayed(const Duration(milliseconds: 100));
     await windowManager.setSize(const Size(1200, 750));
-    await windowManager.setPreventClose(true);
+    windowManager.setPreventClose(true);
   });
 
   await TrayService().init();
@@ -67,11 +67,8 @@ class _MyAppState extends State<MyApp> with WindowListener {
   }
 
   @override
-  void onWindowClose() async {
-    final isPreventClose = await windowManager.isPreventClose();
-    if (isPreventClose) {
-      await windowManager.hide();
-    }
+  void onWindowClose() {
+    windowManager.hide();
   }
 
   @override
