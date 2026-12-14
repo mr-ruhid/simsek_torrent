@@ -45,6 +45,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
     _initWebView();
   }
 
+  String? _initError;
+
   Future<void> _initWebView() async {
     try {
       await _web.initialize();
@@ -52,8 +54,12 @@ class _BrowserScreenState extends State<BrowserScreen> {
       await _web.setBackgroundColor(Colors.white);
       final block = Hive.box('settings_box').get('block_popups', defaultValue: true) as bool;
       // sameWindow: yeni pəncərə istəyən linklər elə burada açılır
-      await _web.setPopupWindowPolicy(
-          block ? WebviewPopupWindowPolicy.sameWindow : WebviewPopupWindowPolicy.allow);
+      try {
+        await _web.setPopupWindowPolicy(
+            block ? WebviewPopupWindowPolicy.sameWindow : WebviewPopupWindowPolicy.allow);
+      } catch (e) {
+        debugPrint('setPopupWindowPolicy xətası: $e');
+      }
 
       _subs.addAll([
         _web.url.listen((url) {
@@ -72,6 +78,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
       if (mounted) setState(() {});
     } catch (e) {
       debugPrint('WebView xətası: $e');
+      _initError = '$e';
       _message('Brauzer açılmadı: $e');
     }
   }
@@ -121,7 +128,22 @@ class _BrowserScreenState extends State<BrowserScreen> {
       final engine = _engines[key] ?? _engines['google']!;
       url = '$engine${Uri.encodeQueryComponent(input)}';
     }
-    _web.loadUrl(url);
+    _open(url);
+  }
+
+  Future<void> _open(String url) async {
+    if (!_web.value.isInitialized) {
+      _message('Brauzer hazır deyil: ${_initError ?? 'bir az gözləyin'}');
+      return;
+    }
+    setState(() => _showStart = false);
+    _urlController.text = url;
+    try {
+      await _web.loadUrl(url);
+    } catch (e) {
+      debugPrint('loadUrl xətası: $e');
+      _message('Səhifə açılmadı: $e');
+    }
   }
 
   Future<void> _scanPageForFiles() async {
