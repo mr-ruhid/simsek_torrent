@@ -5,6 +5,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'theme/app_theme.dart';
 import 'screens/home_screen.dart';
+import 'services/tray_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,7 +31,10 @@ Future<void> main() async {
     await windowManager.focus();
     await Future.delayed(const Duration(milliseconds: 100));
     await windowManager.setSize(const Size(1200, 750));
+    await windowManager.setPreventClose(true);
   });
+
+  await TrayService().init();
 
   runApp(
     EasyLocalization(
@@ -42,8 +46,33 @@ Future<void> main() async {
   );
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({super.key});
+
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> with WindowListener {
+  @override
+  void initState() {
+    super.initState();
+    windowManager.addListener(this);
+  }
+
+  @override
+  void dispose() {
+    windowManager.removeListener(this);
+    super.dispose();
+  }
+
+  @override
+  void onWindowClose() async {
+    final isPreventClose = await windowManager.isPreventClose();
+    if (isPreventClose) {
+      await windowManager.hide();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
