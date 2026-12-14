@@ -1,7 +1,12 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:desktop_drop/desktop_drop.dart';
+import 'package:file_picker/file_picker.dart';
 
+import '../services/torrent_service.dart';
+import '../models/torrent_model.dart';
+import '../widgets/torrent_card.dart';
 import '../theme/app_theme.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -14,11 +19,24 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
   bool _isDragging = false;
+  final TorrentService _torrentService = TorrentService();
 
   final List<_NavDestination> _destinations = const [
     _NavDestination(Icons.download_outlined, 'downloads'),
     _NavDestination(Icons.settings_outlined, 'settings'),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _torrentService.init();
+  }
+
+  @override
+  void dispose() {
+    _torrentService.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +69,7 @@ class _HomeScreenState extends State<HomeScreen> {
         onDragExited: (_) => setState(() => _isDragging = false),
         onDragDone: (details) {
           setState(() => _isDragging = false);
-          _handleDroppedFile(details.files.first);
+          _handleDroppedFile(details.files.first.path);
         },
         child: Row(
           children: [
@@ -74,7 +92,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Stack(
                 children: [
                   _selectedIndex == 0
-                      ? const EmptyDownloadsView()
+                      ? _buildDownloadsView()
                       : _buildSettingsView(),
                   if (_isDragging) _buildDragOverlay(),
                 ],
@@ -86,10 +104,36 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget _buildDownloadsView() {
+    return StreamBuilder<List<TorrentModel>>(
+      stream: _torrentService.torrentsStream,
+      builder: (context, snapshot) {
+        if (!snapshot.hasData || snapshot.data!.isEmpty) {
+          return EmptyDownloadsView(
+            onAddMagnet: () => _openMagnetDialog(context),
+            onPickFile: _pickTorrentFile,
+          );
+        }
+        return ListView.builder(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          itemCount: snapshot.data!.length,
+          itemBuilder: (context, index) {
+            final torrent = snapshot.data![index];
+            return TorrentCard(
+              torrent: torrent,
+              onPause: () => _torrentService.pauseTorrent(torrent.id),
+              onResume: () => _torrentService.resumeTorrent(torrent.id),
+              onDelete: () => _torrentService.removeTorrent(torrent.id),
+            );
+          },
+        );
+      },
+    );
+  }
+
   Widget _buildSettingsView() {
     return Center(
-      child: Text('settings'.tr(),
-          style: Theme.of(context).textTheme.titleLarge),
+      child: Text('settings'.tr(), style: Theme.of(context).textTheme.titleLarge),
     );
   }
 
@@ -101,11 +145,9 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.cloud_upload_outlined,
-                  size: 64, color: AppColors.accentGold),
+              Icon(Icons.cloud_upload_outlined, size: 64, color: AppColors.accentGold),
               const SizedBox(height: 12),
-              Text('Torrent faylını buraxın',
-                  style: Theme.of(context).textTheme.titleMedium),
+              Text('Torrent faylını buraxın', style: Theme.of(context).textTheme.titleMedium),
             ],
           ),
         ),
@@ -114,12 +156,24 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _openMagnetDialog(BuildContext context) {
-    showDialog(context: context, builder: (_) => const AddMagnetDialog());
+    showDialog(context: context, builder: (_) => AddMagnetDialog(onAdd: _torrentService.addMagnet));
   }
 
-  void _pickTorrentFile() {}
+  Future<void> _pickTorrentFile() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['torrent'],
+    );
+    if (result != null && result.files.single.path != null) {
+      _torrentService.addTorrentFile(result.files.single.path!);
+    }
+  }
 
-  void _handleDroppedFile(dynamic file) {}
+  Future<void> _handleDroppedFile(String path) async {
+    if (path.endsWith('.torrent')) {
+      _torrentService.addTorrentFile(path);
+    }
+  }
 }
 
 class _NavDestination {
@@ -129,7 +183,14 @@ class _NavDestination {
 }
 
 class EmptyDownloadsView extends StatelessWidget {
-  const EmptyDownloadsView({super.key});
+  final VoidCallback onAddMagnet;
+  final VoidCallback onPickFile;
+
+  const EmptyDownloadsView({
+    super.key,
+    required this.onAddMagnet,
+    required this.onPickFile,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -137,14 +198,11 @@ class EmptyDownloadsView extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.bolt_outlined,
-              size: 56, color: AppColors.accentGold.withValues(alpha: 0.4)),
+          Icon(Icons.bolt_outlined, size: 56, color: AppColors.accentGold.withValues(alpha: 0.4)),
           const SizedBox(height: 20),
-          Text('no_downloads'.tr(),
-              style: Theme.of(context).textTheme.titleMedium),
+          Text('no_downloads'.tr(), style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
-          Text('add_torrent'.tr(),
-              style: Theme.of(context).textTheme.bodySmall),
+          Text('add_torrent'.tr(), style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 28),
           Row(
             mainAxisSize: MainAxisSize.min,
@@ -152,13 +210,13 @@ class EmptyDownloadsView extends StatelessWidget {
               FilledButton.icon(
                 icon: const Icon(Icons.add_link, size: 18),
                 label: Text('add_torrent'.tr()),
-                onPressed: () => _openMagnet(context),
+                onPressed: onAddMagnet,
               ),
               const SizedBox(width: 12),
               OutlinedButton.icon(
                 icon: const Icon(Icons.folder_open, size: 18),
                 label: Text('torrent_file'.tr()),
-                onPressed: () {},
+                onPressed: onPickFile,
               ),
             ],
           ),
@@ -166,14 +224,11 @@ class EmptyDownloadsView extends StatelessWidget {
       ),
     );
   }
-
-  void _openMagnet(BuildContext context) {
-    showDialog(context: context, builder: (_) => const AddMagnetDialog());
-  }
 }
 
 class AddMagnetDialog extends StatefulWidget {
-  const AddMagnetDialog({super.key});
+  final Function(String) onAdd;
+  const AddMagnetDialog({super.key, required this.onAdd});
 
   @override
   State<AddMagnetDialog> createState() => _AddMagnetDialogState();
@@ -198,19 +253,15 @@ class _AddMagnetDialogState extends State<AddMagnetDialog> {
           controller: _controller,
           autofocus: true,
           maxLines: 4,
-          decoration: InputDecoration(
-            hintText: 'magnet_link'.tr(),
-          ),
+          decoration: InputDecoration(hintText: 'magnet_link'.tr()),
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text('cancel'.tr()),
-        ),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text('cancel'.tr())),
         FilledButton(
           onPressed: () {
             if (_controller.text.trim().isNotEmpty) {
+              widget.onAdd(_controller.text.trim());
               Navigator.pop(context);
             }
           },
