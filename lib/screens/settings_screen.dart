@@ -45,7 +45,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _enableHttp = _settingsBox.get('enable_http', defaultValue: false) as bool;
     _httpMaxParts = _settingsBox.get('http_max_parts', defaultValue: 8) as int;
 
-    // Brauzer ayarlarını yüklə
     _searchEngine = _settingsBox.get('search_engine', defaultValue: 'google') as String;
     _homepage = _settingsBox.get('homepage', defaultValue: 'google') as String;
     _blockPopups = _settingsBox.get('block_popups', defaultValue: true) as bool;
@@ -102,7 +101,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 24),
 
-          // Brauzer Bölməsi (YENİ)
+          // Brauzer Bölməsi
           _buildSection(
             context: context,
             icon: Icons.public,
@@ -202,9 +201,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  // Köməkçi Widget: Dropdown
+  // Köməkçi Widget: Dropdown (context parametri silindi)
   Widget _buildDropdown({
-    required BuildContext context,
     required String label,
     required String value,
     required Map<String, String> items,
