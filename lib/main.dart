@@ -14,17 +14,22 @@ Future<void> main() async {
   await Hive.openBox('settings_box');
 
   await windowManager.ensureInitialized();
+
   const windowOptions = WindowOptions(
-    size: Size(1200, 750),
+    size: Size(400, 300),
     minimumSize: Size(900, 600),
     center: true,
     backgroundColor: Colors.transparent,
     skipTaskbar: false,
-    titleBarStyle: TitleBarStyle.normal,
+    titleBarStyle: TitleBarStyle.hidden,
+    title: 'Simsek Torrent',
   );
+
   await windowManager.waitUntilReadyToShow(windowOptions, () async {
     await windowManager.show();
     await windowManager.focus();
+    await Future.delayed(const Duration(milliseconds: 100));
+    await windowManager.setSize(const Size(1200, 750));
   });
 
   runApp(
