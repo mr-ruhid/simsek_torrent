@@ -292,16 +292,26 @@ class _BrowserScreenState extends State<BrowserScreen> {
                 icon: const Icon(Icons.arrow_back, size: 20),
                 color: AppColors.textSecondary,
                 onPressed: () => _webviewController.goBack(),
+                tooltip: 'Geri',
               ),
               IconButton(
                 icon: const Icon(Icons.arrow_forward, size: 20),
                 color: AppColors.textSecondary,
                 onPressed: () => _webviewController.goForward(),
+                tooltip: 'İrəli',
               ),
               IconButton(
                 icon: const Icon(Icons.refresh, size: 20),
                 color: AppColors.textSecondary,
                 onPressed: () => _webviewController.reload(),
+                tooltip: 'Yenilə',
+              ),
+              // YENİ: Ana Səhifə düyməsi
+              IconButton(
+                icon: const Icon(Icons.home, size: 20),
+                color: AppColors.textSecondary,
+                onPressed: () => _webviewController.loadUrl(_getHomepageUrl()),
+                tooltip: 'Ana Səhifə',
               ),
               const SizedBox(width: 8),
               FilledButton.icon(
