@@ -1,202 +1,128 @@
 import 'package:flutter/material.dart';
-import 'package:easy_localization/easy_localization.dart';
-import 'package:hive_flutter/hive_flutter.dart';
-import 'package:window_manager/window_manager.dart';
 
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  await EasyLocalization.ensureInitialized();
-  await Hive.initFlutter();
-  await windowManager.ensureInitialized();
+class AppColors {
+  static const bgCanvas = Color(0xFF0B0D11);
+  static const bgSurface = Color(0xFF12151C);
+  static const bgCard = Color(0xFF171B24);
+  static const accentGold = Color(0xFFF59E0B);
+  static const accentBlue = Color(0xFF3B82F6);
+  static const accentGreen = Color(0xFF10B981);
+  static const accentRed = Color(0xFFEF4444);
+  static const textPrimary = Color(0xFFF4F4F5);
+  static const textSecondary = Color(0xFF8E95A5);
+  static const hairlineBorder = Color(0x12FFFFFF);
+}
 
-  WindowOptions windowOptions = const WindowOptions(
-    size: Size(1200, 750),
-    minimumSize: Size(900, 600),
-    center: true,
-    backgroundColor: Colors.transparent,
-    skipTaskbar: false,
-    titleBarStyle: TitleBarStyle.normal,
-  );
-
-  await windowManager.waitUntilReadyToShow(windowOptions, () async {
-    await windowManager.show();
-    await windowManager.focus();
-  });
-
-  runApp(
-    EasyLocalization(
-      supportedLocales: const [Locale('az')],
-      path: 'assets/translations',
-      fallbackLocale: const Locale('az'),
-      child: const MyApp(),
+ThemeData buildSimsekTheme() {
+  return ThemeData(
+    brightness: Brightness.dark,
+    useMaterial3: true,
+    scaffoldBackgroundColor: AppColors.bgCanvas,
+    colorScheme: const ColorScheme.dark(
+      primary: AppColors.accentGold,
+      onPrimary: Colors.black,
+      secondary: AppColors.accentBlue,
+      surface: AppColors.bgSurface,
+      onSurface: AppColors.textPrimary,
+      error: AppColors.accentRed,
+    ),
+    appBarTheme: const AppBarTheme(
+      backgroundColor: AppColors.bgCanvas,
+      foregroundColor: AppColors.textPrimary,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      centerTitle: false,
+      titleTextStyle: TextStyle(
+        color: AppColors.textPrimary,
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+    navigationRailTheme: NavigationRailThemeData(
+      backgroundColor: AppColors.bgSurface,
+      selectedIconTheme: const IconThemeData(
+        color: AppColors.accentGold,
+        size: 22,
+      ),
+      unselectedIconTheme: const IconThemeData(
+        color: AppColors.textSecondary,
+        size: 22,
+      ),
+      indicatorColor: AppColors.accentGold.withValues(alpha: 0.12),
+    ),
+    cardTheme: CardThemeData(
+      color: AppColors.bgCard,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: AppColors.hairlineBorder, width: 1),
+      ),
+    ),
+    dividerTheme: const DividerThemeData(
+      color: AppColors.hairlineBorder,
+      thickness: 1,
+      space: 1,
+    ),
+    textTheme: const TextTheme(
+      titleMedium: TextStyle(
+        color: AppColors.textPrimary,
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+      ),
+      bodyMedium: TextStyle(color: AppColors.textPrimary, fontSize: 14),
+      bodySmall: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: AppColors.accentGold,
+        foregroundColor: Colors.black,
+        textStyle: const TextStyle(fontWeight: FontWeight.w600),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+        ),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AppColors.textPrimary,
+        side: const BorderSide(color: AppColors.hairlineBorder),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+        ),
+      ),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: AppColors.bgCard,
+      hintStyle: const TextStyle(color: AppColors.textSecondary),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: const BorderSide(color: AppColors.hairlineBorder),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: const BorderSide(color: AppColors.hairlineBorder),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: const BorderSide(color: AppColors.accentGold),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: AppColors.bgSurface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: AppColors.hairlineBorder),
+      ),
+    ),
+    tooltipTheme: TooltipThemeData(
+      decoration: BoxDecoration(
+        color: AppColors.bgCard,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: AppColors.hairlineBorder),
+      ),
+      textStyle: const TextStyle(color: AppColors.textPrimary, fontSize: 12),
     ),
   );
-}
-
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Simsek Torrent',
-      debugShowCheckedModeBanner: false,
-      localizationsDelegates: context.localizationDelegates,
-      supportedLocales: context.supportedLocales,
-      locale: context.locale,
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        colorSchemeSeed: Colors.indigo,
-        useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFF121212),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFF1E1E1E),
-          elevation: 0,
-        ),
-      ),
-      home: const HomeScreen(),
-    );
-  }
-}
-
-class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
-
-  @override
-  State<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends State<HomeScreen> {
-  int _selectedIndex = 0;
-
-  final List<String> _navItems = [
-    'downloads',
-    'settings',
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          children: [
-            Icon(Icons.bolt, color: Theme.of(context).colorScheme.primary),
-            const SizedBox(width: 10),
-            Text('app_name'.tr()),
-          ],
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add_link),
-            tooltip: 'add_torrent'.tr(),
-            onPressed: _showAddTorrentDialog,
-          ),
-          const SizedBox(width: 8),
-          IconButton(
-            icon: const Icon(Icons.folder_open),
-            tooltip: 'torrent_file'.tr(),
-            onPressed: _pickTorrentFile,
-          ),
-          const SizedBox(width: 16),
-        ],
-      ),
-      body: Row(
-        children: [
-          NavigationRail(
-            selectedIndex: _selectedIndex,
-            onDestinationSelected: (index) {
-              setState(() {
-                _selectedIndex = index;
-              });
-            },
-            labelType: NavigationRailLabelType.all,
-            destinations: _navItems
-                .map((key) => NavigationRailDestination(
-              icon: Icon(
-                key == 'downloads' ? Icons.download : Icons.settings,
-              ),
-              label: Text(key.tr()),
-            ))
-                .toList(),
-          ),
-          const VerticalDivider(thickness: 1, width: 1),
-          Expanded(
-            child: _selectedIndex == 0
-                ? _buildDownloadsView(context)
-                : _buildSettingsView(context),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDownloadsView(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.cloud_download_outlined,
-            size: 80,
-            color: Theme.of(context).colorScheme.primary.withOpacity(0.5),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'no_downloads'.tr(),
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'add_torrent'.tr(),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSettingsView(BuildContext context) {
-    return Center(
-      child: Text(
-        'settings'.tr(),
-        style: Theme.of(context).textTheme.titleLarge,
-      ),
-    );
-  }
-
-  void _showAddTorrentDialog() {
-    final TextEditingController magnetController = TextEditingController();
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('add_torrent'.tr()),
-        content: TextField(
-          controller: magnetController,
-          decoration: InputDecoration(
-            hintText: 'magnet_link'.tr(),
-            border: const OutlineInputBorder(),
-          ),
-          maxLines: 3,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('cancel'.tr()),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (magnetController.text.trim().isNotEmpty) {
-                Navigator.pop(ctx);
-              }
-            },
-            child: Text('ok'.tr()),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _pickTorrentFile() {
-  }
 }
